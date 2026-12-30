@@ -133,6 +133,27 @@
     });
   }
 
+  function findDuplicateVacancies(vacancies, candidate, excludeId) {
+    const titleNorm = normalizeName(candidate && candidate.jobTitle);
+    const compId = String((candidate && candidate.companyId) || "").trim();
+    const compName = normalizeName(candidate && candidate.companyName);
+    const urlClean = safeUrl(candidate && candidate.applicationUrl).toLowerCase().replace(/\/+$/, "");
+    const locLow = String((candidate && candidate.location) || "").trim().toLowerCase();
+    if (!titleNorm && !urlClean) return [];
+    return (vacancies || []).filter((v) => {
+      if (!v || v.deletedAt || v.id === excludeId) return false;
+      const vUrl = safeUrl(v.applicationUrl).toLowerCase().replace(/\/+$/, "");
+      if (urlClean && vUrl && urlClean === vUrl) return true;
+      const vt = normalizeName(v.jobTitle);
+      if (!titleNorm || !vt || vt !== titleNorm) return false;
+      if (compId && v.companyId && compId === v.companyId) return true;
+      const vComp = normalizeName(v.companyName);
+      if (compName && vComp && compName === vComp) return true;
+      if (locLow && String(v.location || "").trim().toLowerCase() === locLow) return true;
+      return false;
+    });
+  }
+
   function todayISO(offsetDays = 0) {
     const d = new Date();
     d.setDate(d.getDate() + offsetDays);
@@ -218,7 +239,7 @@
 
     // Format A: New v3 normalized CRM backup
     if (clean.schemaVersion === 3 && clean.collections && typeof clean.collections === "object") {
-      const cols = ["companies", "contacts", "applications", "logs", "settings"];
+      const cols = ["companies", "contacts", "applications", "vacancies", "logs", "settings"];
       const outCols = {};
       for (const c of cols) {
         const val = clean.collections[c];
@@ -290,6 +311,7 @@
     extractMobileNumbers,
     formatPhoneDisplay,
     findDuplicateCompanies,
+    findDuplicateVacancies,
     todayISO,
     dateKey,
     daysSince,

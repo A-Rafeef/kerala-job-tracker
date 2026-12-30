@@ -87,7 +87,7 @@ function createMockEnv(opts = {}) {
     clearTimeout
   });
 
-  for (const rel of ["js/seed.js", "js/utils.js", "js/analytics.js", "js/db.js", "js/sync.js"]) {
+  for (const rel of ["js/seed.js", "js/utils.js", "js/matching.js", "js/analytics.js", "js/db.js", "js/sync.js"]) {
     const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
     vm.runInContext(code, ctx, { filename: rel });
   }
@@ -246,7 +246,7 @@ async function run() {
   console.log("\n=== 1. Syntax, Assets & Static Security ===");
 
   await test("All JS files and Code.gs pass Node syntax check", () => {
-    const jsFiles = ["sw.js", "js/seed.js", "js/utils.js", "js/analytics.js", "js/db.js", "js/sync.js", "js/app.js"];
+    const jsFiles = ["sw.js", "js/seed.js", "js/utils.js", "js/matching.js", "js/analytics.js", "js/db.js", "js/sync.js", "js/intelligence-ui.js", "js/app.js"];
     for (const f of jsFiles) {
       execFileSync(process.execPath, ["--check", path.join(ROOT, f)]);
     }
@@ -274,23 +274,28 @@ async function run() {
   await test("No Tailwind CDN, no default PIN, no query-param tokens, all DOM IDs exist", () => {
     const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
     const appJs = fs.readFileSync(path.join(ROOT, "js/app.js"), "utf8");
+    const intelJs = fs.readFileSync(path.join(ROOT, "js/intelligence-ui.js"), "utf8");
     const syncJs = fs.readFileSync(path.join(ROOT, "js/sync.js"), "utf8");
     const swJs = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
     const gs = fs.readFileSync(path.join(ROOT, "Code.gs"), "utf8");
 
     assert.ok(!/cdn\.tailwindcss\.com/i.test(html), "Tailwind CDN must be removed");
     assert.ok(html.includes("/js/analytics.js"), "index.html must load analytics.js");
+    assert.ok(html.includes("/js/matching.js"), "index.html must load matching.js");
+    assert.ok(html.includes("/js/intelligence-ui.js"), "index.html must load intelligence-ui.js");
     assert.ok(swJs.includes("/js/analytics.js"), "sw.js must precache analytics.js");
+    assert.ok(swJs.includes("/js/matching.js"), "sw.js must precache matching.js");
+    assert.ok(swJs.includes("/js/intelligence-ui.js"), "sw.js must precache intelligence-ui.js");
     assert.ok(!html.includes("dSendAndMark"), "Old mark-on-open WA button must be removed");
     assert.ok(!html.includes("dMailAndMark"), "Old mark-on-open Mail button must be removed");
     assert.ok(!/[?&]token=|[?&]pin=/i.test(syncJs), "sync.js must not put credentials in URL query params");
     assert.ok(!/DEFAULT_PIN\s*=|["']1234["']/i.test(gs), "Code.gs must not contain a weak/default PIN fallback");
 
     const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
-    const missing = [...appJs.matchAll(/\$\("([^"]+)"\)/g)]
+    const missing = [...(appJs + "\n" + intelJs).matchAll(/\$\("([^"]+)"\)/g)]
       .map((m) => m[1])
       .filter((id) => !htmlIds.has(id));
-    assert.deepStrictEqual([...new Set(missing)], [], `Missing DOM IDs referenced in app.js: ${missing.join(", ")}`);
+    assert.deepStrictEqual([...new Set(missing)], [], `Missing DOM IDs referenced in JS: ${missing.join(", ")}`);
   });
 
   console.log("\n=== 2. Authentication & Rate Limiting (Code.gs) ===");
@@ -688,6 +693,221 @@ async function run() {
     const grouped = A.computeGroupedStats(companies, A.primaryLocationLabel);
     assert.strictEqual(grouped.length, 3);
     assert.deepStrictEqual(A.getBatchIds(companies, 10), ["C3"]);
+  });
+
+  console.log("\n=== 8. Vacancy Sync, Duplicate Detection & Geography ===");
+
+  await test("Code.gs syncs vacancies, sanitizes applicationUrl, and escapes Vacancies mirror formulas", () => {
+    const rt = createAppsScriptRuntime({ props: { SYNC_SECRET_TOKEN: VALID_TOKEN } });
+    const res = rt.post({
+      action: "pushOps",
+      token: VALID_TOKEN,
+      clientId: "DEV-V",
+      ops: [{
+        opId: "OP-VAC-1",
+        collection: "vacancies",
+        id: "VAC-100",
+        baseVersion: 0,
+        record: {
+          id: "VAC-100",
+          companyId: "C001",
+          companyName: "Acme Corp",
+          jobTitle: "=HYPERLINK(\"bad\")",
+          requiredSkills: "SQL, Excel, Power BI",
+          workMode: "Hybrid",
+          location: "Bengaluru",
+          state: "Karnataka",
+          status: "Open",
+          applicationUrl: "javascript:alert(1)"
+        }
+      }]
+    });
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(res.results[0].status, "applied");
+    assert.strictEqual(res.results[0].record.applicationUrl, "");
+    const pulled = rt.post({ action: "pull", token: VALID_TOKEN, clientId: "DEV-V", since: "" });
+    assert.strictEqual(pulled.collections.vacancies.length, 1);
+    const vacRows = rt.sheets.get("Vacancies")._rows;
+    assert.ok(vacRows[1].map(String).some((c) => c.startsWith("'=HYPERLINK")));
+  });
+
+  await test("findDuplicateVacancies catches duplicate URL and normalized company+title", () => {
+    const { win } = createMockEnv();
+    const U = win.CRMUtils;
+    const existing = [
+      { id: "V1", jobTitle: "Data Analyst", companyId: "C1", companyName: "Acme Pvt Ltd", applicationUrl: "https://example.com/jobs/101" }
+    ];
+    assert.strictEqual(U.findDuplicateVacancies(existing, { jobTitle: "Other Role", applicationUrl: "https://example.com/jobs/101/" }, null).length, 1);
+    assert.strictEqual(U.findDuplicateVacancies(existing, { jobTitle: "Data Analyst", companyName: "Acme" }, null).length, 1);
+    assert.strictEqual(U.findDuplicateVacancies(existing, { jobTitle: "HR Executive", companyName: "Beta Corp" }, null).length, 0);
+  });
+
+  await test("Backup validation supports v3 backups both with and without vacancies", () => {
+    const { win } = createMockEnv();
+    const U = win.CRMUtils;
+    const oldV3 = U.validateBackupJSON(JSON.stringify({ schemaVersion: 3, collections: { companies: [{ id: "C1", name: "A" }] } }));
+    assert.strictEqual(oldV3.ok, true);
+    assert.deepStrictEqual(Array.from(oldV3.collections.vacancies), []);
+
+    const newV3 = U.validateBackupJSON(JSON.stringify({ schemaVersion: 3, collections: { vacancies: [{ id: "VAC-1", jobTitle: "DA" }] } }));
+    assert.strictEqual(newV3.ok, true);
+    assert.strictEqual(newV3.collections.vacancies.length, 1);
+  });
+
+  console.log("\n=== 9. Rule-Based Matching & Company Recommendations ===");
+
+  await test("evaluateVacancyMatch enforces insufficient-data and empty-profile guards", () => {
+    const { win } = createMockEnv();
+    const M = win.CRMMatching;
+    const cand = { skills: ["SQL", "Excel"], preferredRoles: ["Data Analyst"], preferredLocations: ["Kerala"] };
+    const sparse = M.evaluateVacancyMatch({ jobTitle: "Analyst" }, cand, null, "2026-12-30");
+    assert.strictEqual(sparse.scorable, false);
+    assert.strictEqual(sparse.score, null);
+    assert.strictEqual(sparse.label, "Insufficient Data");
+
+    const richVac = { jobTitle: "Data Analyst", requiredSkills: "SQL, Excel", qualification: "B.Tech", experienceReq: "0-2 years", workMode: "Remote", status: "Open" };
+    const emptyCand = M.evaluateVacancyMatch(richVac, {}, null, "2026-12-30");
+    assert.strictEqual(emptyCand.scorable, false);
+    assert.strictEqual(emptyCand.score, null);
+    assert.strictEqual(emptyCand.label, "Profile Incomplete");
+  });
+
+  await test("evaluateVacancyMatch computes matched/missing skills, warnings, custom weights & expiry", () => {
+    const { win } = createMockEnv();
+    const M = win.CRMMatching;
+    const cand = {
+      education: "B.Tech Computer Science",
+      qualifications: ["B.Tech"],
+      skills: ["SQL", "Excel", "Power BI"],
+      experienceYears: 1,
+      preferredRoles: ["Data Analyst"],
+      preferredLocations: ["Karnataka", "Remote"],
+      workModes: ["Hybrid", "Remote"],
+      minSalaryLpa: 5
+    };
+    const strongVac = {
+      jobTitle: "Junior Data Analyst",
+      requiredSkills: "SQL, Excel, Power BI, Tableau",
+      qualification: "B.Tech or Any Graduate",
+      experienceReq: "0-2 years",
+      workMode: "Hybrid",
+      location: "Bengaluru",
+      state: "Karnataka",
+      salaryRange: "6-8 LPA",
+      publishedDate: "2026-12-28",
+      deadline: "2027-01-10",
+      status: "Open"
+    };
+    const res = M.evaluateVacancyMatch(strongVac, cand, null, "2026-12-30");
+    assert.strictEqual(res.scorable, true);
+    assert.ok(res.score >= 75, `Expected High Match, got ${res.score}`);
+    assert.deepStrictEqual(Array.from(res.matchedSkills), ["SQL", "Excel", "Power BI"]);
+    assert.deepStrictEqual(Array.from(res.missingSkills), ["Tableau"]);
+    assert.ok(res.disclaimer.toLowerCase().includes("not the probability"));
+
+    // Custom weights prioritizing skills heavily changes score when skills are missing
+    const noSkillVac = Object.assign({}, strongVac, { requiredSkills: "Spark, Scala, Hadoop, Kafka" });
+    const defaultScore = M.evaluateVacancyMatch(noSkillVac, cand, null, "2026-12-30").score;
+    const heavySkillScore = M.evaluateVacancyMatch(noSkillVac, cand, { skills: 90, role: 2, qualification: 2, experience: 2, location: 1, workMode: 1, freshness: 1, eligibility: 1 }, "2026-12-30").score;
+    assert.ok(heavySkillScore < defaultScore, `Expected heavy skill weight (${heavySkillScore}) < default (${defaultScore})`);
+
+    // Expired deadline sets isExpired and adds warning
+    const expVac = Object.assign({}, strongVac, { deadline: "2026-12-01" });
+    const expRes = M.evaluateVacancyMatch(expVac, cand, null, "2026-12-30");
+    assert.strictEqual(expRes.isExpired, true);
+    assert.ok(expRes.warnings.some((w) => w.toLowerCase().includes("deadline")));
+  });
+
+  await test("recommendCompanies distinguishes Verified Vacancy vs Potential Employer & applies cooldown", () => {
+    const { win } = createMockEnv();
+    const M = win.CRMMatching;
+    const cand = { preferredIndustries: ["Healthcare"], preferredLocations: ["Kerala", "Telangana"] };
+    const companies = [
+      { id: "C1", name: "Verified Hospital", sector: "Healthcare", state: "Kerala", verificationStatus: "Verified", isHrEmail: true, priority: "High", stage: "Not Contacted" },
+      { id: "C2", name: "Potential Corp", sector: "Healthcare", state: "Telangana", verificationStatus: "Verified", priority: "Medium", stage: "Not Contacted" },
+      { id: "C3", name: "Recently Contacted Co", sector: "Healthcare", state: "Kerala", stage: "Message Sent", waSent: true, waSentAt: "2026-12-28T10:00:00Z" }
+    ];
+    const vacancies = [{ id: "V1", companyId: "C1", jobTitle: "Analyst", status: "Open", deadline: "2027-01-20" }];
+    const recs = M.recommendCompanies(companies, [], vacancies, [], cand, "2026-12-30");
+    assert.strictEqual(recs[0].company.id, "C1");
+    assert.strictEqual(recs[0].opportunityType, "Verified Vacancy");
+    assert.strictEqual(recs.find((r) => r.company.id === "C2").opportunityType, "Potential Employer");
+    assert.ok(recs.find((r) => r.company.id === "C3").score < recs.find((r) => r.company.id === "C2").score);
+  });
+
+  console.log("\n=== 10. Daily Planner Deduplication ===");
+
+  await test("buildDailyPlan deduplicates companies across overdue, vacancies, and new recommendations", () => {
+    const { win } = createMockEnv();
+    const M = win.CRMMatching;
+    const companies = [
+      { id: "C1", name: "Overdue Co", state: "Kerala", stage: "Message Sent", followUpDate: "2026-12-29", verificationStatus: "Verified" },
+      { id: "C2", name: "Vacancy Co", state: "Karnataka", stage: "Not Contacted", verificationStatus: "Verified" },
+      { id: "C3", name: "Fresh Co", state: "Tamil Nadu", stage: "Not Contacted", verificationStatus: "Verified" },
+      { id: "C4", name: "Unverified Co", state: "Kerala", stage: "Not Contacted", verificationStatus: "Needs Review" }
+    ];
+    const vacancies = [
+      { id: "V1", companyId: "C2", companyName: "Vacancy Co", jobTitle: "Data Analyst", requiredSkills: "SQL, Excel", qualification: "Any Graduate", status: "Open" }
+    ];
+    const plan = M.buildDailyPlan(companies, [], vacancies, [], { skills: ["SQL", "Excel"], preferredRoles: ["Data Analyst"] }, null, { dailyGoal: 5 }, "2026-12-30");
+    assert.strictEqual(plan.overdueFollowUps.length, 1);
+    assert.strictEqual(plan.suitableVacancies.length, 1);
+    assert.ok(!plan.newCompanies.some((r) => r.company.id === "C1" || r.company.id === "C2"), "Overdue & vacancy companies must not duplicate in newCompanies");
+    assert.ok(plan.newCompanies.some((r) => r.company.id === "C3"));
+    assert.ok(plan.contactsToVerify.some((v) => v.id === "C4"));
+  });
+
+  console.log("\n=== 11. Advanced Analytics & Denominator Accuracy ===");
+
+  await test("computeAdvancedAnalytics handles zero denominators and missing timestamps honestly", () => {
+    const { win } = createMockEnv();
+    const A = win.CRMAnalytics;
+    const empty = A.computeAdvancedAnalytics({ companies: [], applications: [], vacancies: [] }, {}, "2026-12-30");
+    assert.strictEqual(empty.totalApplications, 0);
+    assert.strictEqual(empty.responseRate.value, null);
+    assert.strictEqual(empty.responseRate.display, "N/A");
+    assert.strictEqual(empty.interviewConversionRate.display, "N/A");
+    assert.strictEqual(empty.offerConversionRate.display, "N/A");
+    assert.strictEqual(empty.avgResponseTimeDays, null);
+    assert.strictEqual(empty.followUpEffectiveness.display, "N/A");
+  });
+
+  await test("computeAdvancedAnalytics computes exact rates, avg response time, channels, breakdowns & filters", () => {
+    const { win } = createMockEnv();
+    const A = win.CRMAnalytics;
+    const companies = [
+      { id: "C1", name: "Co1", state: "Kerala", sector: "Healthcare", stage: "Replied", waSent: true, waSentAt: "2026-12-20T00:00:00Z", waReplied: true, waRepliedAt: "2026-12-22T00:00:00Z", followUpDate: "2026-12-25" },
+      { id: "C2", name: "Co2", state: "Karnataka", sector: "IT", stage: "Email Sent", emailSent: true, emailSentAt: "2026-12-21T00:00:00Z", waReplied: false, followUpDate: "2026-12-26" },
+      { id: "C3", name: "Co3", state: "Kerala", sector: "Healthcare", stage: "Replied", waSent: true, waSentAt: "2026-12-20T00:00:00Z", waReplied: true } // missing waRepliedAt -> excluded from avg
+    ];
+    const applications = [
+      { id: "A1", companyId: "C1", jobTitle: "Data Analyst", status: "Interview", appliedDate: "2026-12-22", channel: "WhatsApp", resumeVersion: "DA_v2.pdf", location: "Kerala", sector: "Healthcare" },
+      { id: "A2", companyId: "C2", jobTitle: "Business Analyst", status: "Offer", appliedDate: "2026-12-23", channel: "Email", resumeVersion: "BA_v1.pdf", location: "Karnataka", sector: "IT" },
+      { id: "A3", companyId: "C3", jobTitle: "Data Analyst", status: "Applied", appliedDate: "2026-12-24", channel: "WhatsApp", resumeVersion: "DA_v2.pdf", location: "Kerala", sector: "Healthcare" }
+    ];
+    const adv = A.computeAdvancedAnalytics({ companies, applications, vacancies: [], goals: { dailyGoal: 5, weeklyGoal: 10 } }, {}, "2026-12-30");
+    assert.strictEqual(adv.totalApplications, 3);
+    assert.strictEqual(adv.responseRate.numerator, 2);
+    assert.strictEqual(adv.responseRate.denominator, 3);
+    assert.strictEqual(adv.responseRate.value, 66.7);
+    assert.strictEqual(adv.interviewConversionRate.numerator, 2);
+    assert.strictEqual(adv.interviewConversionRate.denominator, 3);
+    assert.strictEqual(adv.offerConversionRate.numerator, 1);
+    assert.strictEqual(adv.offerConversionRate.denominator, 3);
+    assert.strictEqual(adv.avgResponseTimeDays, 2);
+    assert.strictEqual(adv.avgResponseTimeSample, 1);
+    assert.strictEqual(adv.dataQuality.missingReplyTimestamps, 1);
+    assert.strictEqual(adv.channelEffectiveness[0].rate.value, 100); // WA: 2/2
+    assert.strictEqual(adv.channelEffectiveness[1].rate.value, 0);   // Email: 0/1
+    assert.strictEqual(adv.applicationsByWeek.length, 8);
+    assert.strictEqual(adv.applicationsByMonth.length, 6);
+    assert.strictEqual(adv.applicationsByRole[0].key, "Data Analyst");
+    assert.strictEqual(adv.resumePerformance[0].key, "DA_v2.pdf");
+
+    // Filtered analytics by location = Karnataka
+    const ka = A.computeAdvancedAnalytics({ companies, applications, vacancies: [] }, { location: "Karnataka" }, "2026-12-30");
+    assert.strictEqual(ka.totalApplications, 1);
+    assert.strictEqual(ka.offerConversionRate.value, 100);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed\n`);

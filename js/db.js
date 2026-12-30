@@ -6,8 +6,8 @@
   "use strict";
 
   const DB_NAME = "kerala_job_crm_v3";
-  const DB_VERSION = 1;
-  const STORES = ["companies", "contacts", "applications", "logs", "settings", "queue", "meta"];
+  const DB_VERSION = 2;
+  const STORES = ["companies", "contacts", "applications", "vacancies", "logs", "settings", "queue", "meta"];
   const FALLBACK_KEY = "kerala_job_crm_v3_fallback";
 
   let dbPromise = null;
@@ -63,7 +63,7 @@
         return memFallback;
       }
     } catch (e) {}
-    memFallback = { companies: {}, contacts: {}, applications: {}, logs: {}, settings: {}, queue: {}, meta: {} };
+    memFallback = { companies: {}, contacts: {}, applications: {}, vacancies: {}, logs: {}, settings: {}, queue: {}, meta: {} };
     return memFallback;
   }
 
@@ -433,10 +433,11 @@
   }
 
   async function saveAutoBackup(reason) {
-    const [companies, contacts, applications, logs, settings] = await Promise.all([
+    const [companies, contacts, applications, vacancies, logs, settings] = await Promise.all([
       getAll("companies"),
       getAll("contacts"),
       getAll("applications"),
+      getAll("vacancies"),
       getAll("logs"),
       getAll("settings")
     ]);
@@ -444,7 +445,7 @@
       reason: String(reason || "manual"),
       createdAt: new Date().toISOString(),
       schemaVersion: 3,
-      collections: { companies, contacts, applications, logs, settings }
+      collections: { companies, contacts, applications, vacancies, logs, settings }
     };
     await setMeta("lastAutoBackup", snap);
     return snap;
@@ -460,7 +461,7 @@
     const cols = snap.format === "legacy"
       ? convertLegacyPayload(snap.legacy, buildSeedCompanies())
       : (snap.collections || {});
-    for (const k of ["companies", "contacts", "applications", "logs", "settings"]) {
+    for (const k of ["companies", "contacts", "applications", "vacancies", "logs", "settings"]) {
       if (Array.isArray(cols[k])) {
         await clearStore(k);
         if (cols[k].length) await putMany(k, cols[k]);

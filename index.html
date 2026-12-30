@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Job CRM" />
-  <title>Kerala Job Outreach CRM</title>
+  <title>Job Outreach &amp; Opportunity CRM</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -30,7 +30,7 @@
                   <span id="syncText">Local only</span>
                 </button>
               </div>
-              <p class="brand-sub">Companies, HR contacts, applications &amp; outreach — works offline &amp; syncs via Google Sheets</p>
+              <p class="brand-sub">Companies, vacancies, smart matching, applications &amp; analytics across India &amp; Remote — offline-first</p>
             </div>
           </div>
 
@@ -39,7 +39,8 @@
               <span>Search</span><span class="kbd">⌘K</span>
             </button>
             <button id="btnTheme" class="btn" title="Toggle light/dark theme">◐</button>
-            <button id="btnProfile" class="btn" title="Sender profile & templates">Templates</button>
+            <button id="btnCandidateProfile" class="btn" title="Candidate profile & match weights">Profile</button>
+            <button id="btnProfile" class="btn hide-mobile" title="Sender profile & templates">Templates</button>
             <button id="btnImportCsv" class="btn hide-mobile" title="Bulk import companies from CSV">Import CSV</button>
             <button id="btnAddCompany" class="btn">+ Company</button>
             <button id="btnSync" class="btn btn-primary">Sync</button>
@@ -51,6 +52,12 @@
           <button class="tab-btn active" data-tab="companies">
             Companies <span id="tabCountCompanies" class="badge tabular">110</span>
           </button>
+          <button class="tab-btn" data-tab="planner">
+            Daily Planner <span id="tabCountPlanner" class="badge tabular">0</span>
+          </button>
+          <button class="tab-btn" data-tab="vacancies">
+            Vacancies <span id="tabCountVacancies" class="badge tabular">0</span>
+          </button>
           <button class="tab-btn" data-tab="contacts">
             HR Contacts <span id="tabCountContacts" class="badge tabular">0</span>
           </button>
@@ -61,7 +68,7 @@
           <button class="tab-btn" data-tab="followups">
             Follow-Ups <span id="tabCountFollowups" class="badge tabular">0</span>
           </button>
-          <button class="tab-btn" data-tab="insights">Insights &amp; Log</button>
+          <button class="tab-btn" data-tab="insights">Analytics &amp; Log</button>
         </nav>
       </div>
     </header>
@@ -202,8 +209,12 @@
                 <button id="chipVerify" class="chip" data-quick="verify">Needs Review</button>
                 <button id="btnResetFilters" class="btn-link hidden">Reset filters</button>
               </div>
-              <span id="resultCount" class="text-xs muted tabular">Showing 110 of 110</span>
+              <div class="row-wrap">
+                <button id="btnSaveCompanyView" class="btn btn-sm">+ Save View</button>
+                <span id="resultCount" class="text-xs muted tabular">Showing 110 of 110</span>
+              </div>
             </div>
+            <div id="companySavedViews" class="row-wrap hidden"></div>
           </div>
         </div>
 
@@ -255,6 +266,133 @@
 
         <!-- Mobile Companies Cards -->
         <div id="companyCardList" class="mobile-only"></div>
+      </section>
+
+      <!-- TAB: DAILY JOB SEARCH PLANNER -->
+      <section id="view-planner" class="hidden stack">
+        <div class="surface p-3 row-between" style="flex-wrap:wrap; gap:10px;">
+          <div>
+            <h2 class="text-base fw-600" style="margin:0;">Daily Job Search Planner</h2>
+            <p class="text-xs muted" style="margin:2px 0 0;">Deduplicated action queue combining overdue follow-ups, upcoming interviews, high-match vacancies, and smart outreach recommendations.</p>
+          </div>
+          <div class="row-wrap">
+            <button id="btnPlannerOpenProfile" class="btn btn-sm">Configure Profile &amp; Weights</button>
+            <button id="btnPlannerAddVac" class="btn btn-primary btn-sm">+ Add Vacancy</button>
+          </div>
+        </div>
+        <div id="plannerDisclaimer" class="alert-box alert-info text-xs">
+          <strong>Rule-Based Transparency:</strong> Compatibility scores reflect fit against your Candidate Profile — <strong>not</strong> the probability of securing a job. Direct company outreach recommendations distinguish <strong>Verified Vacancy</strong> records from <strong>Potential Employer</strong> targets.
+        </div>
+        <div class="grid-2">
+          <div class="surface" style="overflow:hidden;">
+            <div class="row-between p-3" style="border-bottom:1px solid var(--border);">
+              <div class="row"><span class="dot" style="background:var(--error);"></span><strong class="text-sm">Overdue &amp; Due Today Follow-Ups</strong></div>
+              <span id="plOverdueCount" class="badge badge-error tabular">0</span>
+            </div>
+            <div id="plOverdueList" class="p-3 stack-sm"></div>
+          </div>
+          <div class="surface" style="overflow:hidden;">
+            <div class="row-between p-3" style="border-bottom:1px solid var(--border);">
+              <div class="row"><span class="dot" style="background:var(--accent-2);"></span><strong class="text-sm">Upcoming Interviews (7 Days)</strong></div>
+              <span id="plInterviewCount" class="badge badge-accent tabular">0</span>
+            </div>
+            <div id="plInterviewList" class="p-3 stack-sm"></div>
+          </div>
+        </div>
+        <div class="surface p-3 stack">
+          <div class="row-between">
+            <div>
+              <h3 class="text-sm fw-600" style="margin:0;">Suitable Open Vacancies to Apply</h3>
+              <p class="text-xs muted" style="margin:2px 0 0;">Excludes already-applied and expired vacancies.</p>
+            </div>
+            <span id="plVacCount" class="badge badge-success tabular">0</span>
+          </div>
+          <div id="plVacList" class="grid-2"></div>
+        </div>
+        <div class="grid-2">
+          <div class="surface" style="overflow:hidden;">
+            <div class="row-between p-3" style="border-bottom:1px solid var(--border);">
+              <div class="row"><span class="dot" style="background:var(--warning);"></span><strong class="text-sm">High-Priority Pending Applications</strong></div>
+              <span id="plPendingAppCount" class="badge badge-warning tabular">0</span>
+            </div>
+            <div id="plPendingAppList" class="p-3 stack-sm"></div>
+          </div>
+          <div class="surface" style="overflow:hidden;">
+            <div class="row-between p-3" style="border-bottom:1px solid var(--border);">
+              <div class="row"><span class="dot" style="background:var(--muted-foreground);"></span><strong class="text-sm">Contacts Requiring Verification</strong></div>
+              <span id="plVerifyCount" class="badge tabular">0</span>
+            </div>
+            <div id="plVerifyList" class="p-3 stack-sm"></div>
+          </div>
+        </div>
+        <div class="surface p-3 stack">
+          <div class="row-between">
+            <div>
+              <h3 class="text-sm fw-600" style="margin:0;">Smart Company Recommendations (Direct HR Outreach)</h3>
+              <p class="text-xs muted" style="margin:2px 0 0;">Deduplicated against overdue follow-ups and open vacancy rows above; respects 7-day contact cooldown.</p>
+            </div>
+            <span id="plRecCount" class="badge badge-primary tabular">0</span>
+          </div>
+          <div id="plRecList" class="grid-2"></div>
+        </div>
+      </section>
+
+      <!-- TAB: VACANCY TRACKER -->
+      <section id="view-vacancies" class="hidden stack">
+        <div class="surface p-3 stack">
+          <div class="row-wrap">
+            <div class="search-wrap">
+              <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="vacSearchInput" type="text" class="field" placeholder="Search job title, company, skills, location, qualification..." />
+            </div>
+            <button id="btnVacImportCsv" class="btn">Import CSV</button>
+            <button id="btnVacAdd" class="btn btn-primary">+ Vacancy</button>
+          </div>
+          <div class="grid-filters">
+            <select id="vacStatusFilter" class="field text-xs">
+              <option value="all">All Statuses</option>
+              <option value="Open">Open</option>
+              <option value="Unverified">Unverified</option>
+              <option value="Expired">Expired</option>
+              <option value="Closed">Closed</option>
+            </select>
+            <select id="vacModeFilter" class="field text-xs">
+              <option value="all">All Work Modes</option>
+              <option value="On-site">On-site</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Remote">Remote</option>
+            </select>
+            <select id="vacLocationFilter" class="field text-xs">
+              <option value="all">All Locations</option>
+            </select>
+            <select id="vacSortBy" class="field text-xs">
+              <option value="match">Sort: Best Match</option>
+              <option value="deadline">Sort: Soonest Deadline</option>
+              <option value="recent">Sort: Recently Added</option>
+              <option value="title">Sort: Job Title</option>
+            </select>
+            <button id="btnVacArchived" class="chip">Show Archived</button>
+          </div>
+          <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+            <div class="row-wrap">
+              <button class="chip" data-vac-quick="highmatch">High Match (75+)</button>
+              <button class="chip" data-vac-quick="recommended">Recommended (55+)</button>
+              <button class="chip" data-vac-quick="expiring">Expiring Soon</button>
+              <button class="chip" data-vac-quick="recent">Recently Added (7d)</button>
+              <button class="chip" data-vac-quick="open">Open Only</button>
+              <button id="btnVacResetFilters" class="btn-link hidden">Reset</button>
+            </div>
+            <div class="row-wrap">
+              <button id="btnSaveVacView" class="btn btn-sm">+ Save View</button>
+              <span id="vacResultCount" class="text-xs muted tabular">0 vacancies</span>
+            </div>
+          </div>
+          <div id="vacSavedViews" class="row-wrap hidden"></div>
+        </div>
+        <div class="alert-box alert-info text-xs">
+          No fabricated vacancies are bundled. Add real openings manually or import a CSV — vacancies with fewer than 2 core details (skills, qualification, experience, or description) show <strong>Insufficient Data</strong> instead of an unsupported score.
+        </div>
+        <div id="vacList" class="grid-2"></div>
       </section>
 
       <!-- TAB 2: GLOBAL HR CONTACTS -->
@@ -345,42 +483,127 @@
         </div>
       </section>
 
-      <!-- TAB 6: INSIGHTS & ACTIVITY LOG -->
-      <section id="view-insights" class="hidden grid-insights">
-        <div class="stack">
-          <div class="surface p-3 stack">
-            <div class="row-between">
-              <div>
-                <h2 class="text-sm fw-600" style="margin:0;">7-Day Outreach Activity</h2>
-                <p class="text-xs muted" style="margin:2px 0 0;">Sent vs replies received</p>
-              </div>
-              <div class="row text-xs muted">
-                <span class="row"><span class="dot" style="background:var(--primary);"></span>Sent</span>
-                <span class="row"><span class="dot" style="background:var(--success);"></span>Replied</span>
-              </div>
+      <!-- TAB 6: ADVANCED ANALYTICS & ACTIVITY LOG -->
+      <section id="view-insights" class="hidden stack">
+        <!-- Analytics Filter Bar -->
+        <div class="surface p-3 stack-sm">
+          <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+            <div>
+              <h2 class="text-sm fw-600" style="margin:0;">Advanced Job-Search Analytics</h2>
+              <p class="text-xs muted" style="margin:2px 0 0;">Computed strictly from real outreach &amp; application records. Rates show exact numerator / denominator; zero denominators display N/A.</p>
             </div>
-            <div id="weeklyChart" class="weekly-chart"></div>
+            <button id="btnAnalyticsReset" class="btn btn-sm">Reset Filters</button>
           </div>
-          <div class="surface" style="overflow:hidden;">
-            <div class="row-between p-3" style="border-bottom:1px solid var(--border);">
-              <h2 class="text-sm fw-600" style="margin:0;">Recent Action Timeline</h2>
-              <span id="activityCount" class="text-xs muted tabular">0 actions</span>
+          <div class="grid-filters">
+            <div><label class="field-label" for="anDateFrom">From Date</label><input id="anDateFrom" type="date" class="field text-xs" /></div>
+            <div><label class="field-label" for="anDateTo">To Date</label><input id="anDateTo" type="date" class="field text-xs" /></div>
+            <div><label class="field-label" for="anLocation">Location</label><select id="anLocation" class="field text-xs"><option value="all">All Locations</option></select></div>
+            <div><label class="field-label" for="anSector">Sector</label><select id="anSector" class="field text-xs"><option value="all">All Sectors</option></select></div>
+            <div><label class="field-label" for="anRole">Job Role</label><input id="anRole" type="text" class="field text-xs" placeholder="Filter role..." /></div>
+            <div><label class="field-label" for="anChannel">Channel</label>
+              <select id="anChannel" class="field text-xs">
+                <option value="all">All Channels</option>
+                <option value="WhatsApp">WhatsApp</option>
+                <option value="Email">Email</option>
+                <option value="Call">Call / Phone</option>
+                <option value="LinkedIn">LinkedIn</option>
+                <option value="Careers Portal">Careers Portal</option>
+                <option value="Referral">Referral</option>
+              </select>
             </div>
-            <div id="globalActivityList" class="scroll-y"></div>
+            <div><label class="field-label" for="anStatus">App Status</label>
+              <select id="anStatus" class="field text-xs">
+                <option value="all">All Statuses</option>
+                <option value="Saved">Saved</option>
+                <option value="Applied">Applied</option>
+                <option value="Screening">Screening</option>
+                <option value="Interview">Interview</option>
+                <option value="Assignment">Assignment</option>
+                <option value="Offer">Offer</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Withdrawn">Withdrawn</option>
+              </select>
+            </div>
           </div>
         </div>
-        <div class="stack">
-          <div class="surface p-3 stack">
-            <h2 class="text-sm fw-600" style="margin:0;">By Channel Readiness</h2>
-            <div id="channelChart" class="stack-sm"></div>
+
+        <!-- Defined Metric Cards -->
+        <div id="analyticsKpiGrid" class="analytics-kpi-grid"></div>
+
+        <!-- Goals & Data Quality -->
+        <div class="grid-2">
+          <div class="surface p-3 stack-sm">
+            <h3 class="text-sm fw-600" style="margin:0;">Daily &amp; Weekly Goals</h3>
+            <div id="analyticsGoals"></div>
           </div>
-          <div class="surface p-3 stack">
-            <div class="row-between"><h2 class="text-sm fw-600" style="margin:0;">By Location (District / State)</h2><span class="text-xs muted">Click to filter</span></div>
-            <div id="districtChart" class="stack-sm"></div>
+          <div class="surface p-3 stack-sm">
+            <h3 class="text-sm fw-600" style="margin:0;">WhatsApp vs Email vs Call Effectiveness</h3>
+            <div id="analyticsChannelTable" class="stack-sm"></div>
           </div>
-          <div class="surface p-3 stack">
-            <div class="row-between"><h2 class="text-sm fw-600" style="margin:0;">By Sector</h2><span class="text-xs muted">Click to filter</span></div>
-            <div id="sectorChart" class="stack-sm scroll-y" style="max-height:280px;"></div>
+        </div>
+
+        <!-- Weekly & Monthly Application Trends -->
+        <div class="grid-2">
+          <div class="surface p-3 stack-sm">
+            <h3 class="text-sm fw-600" style="margin:0;">Applications by Week (Last 8 Weeks)</h3>
+            <div id="appsWeeklyChart" class="mini-bar-chart"></div>
+          </div>
+          <div class="surface p-3 stack-sm">
+            <h3 class="text-sm fw-600" style="margin:0;">Applications by Month (Last 6 Months)</h3>
+            <div id="appsMonthlyChart" class="mini-bar-chart"></div>
+          </div>
+        </div>
+
+        <!-- Role, Location, Sector & Resume Breakdowns -->
+        <div class="grid-2">
+          <div class="surface p-3 stack-sm">
+            <h3 class="text-sm fw-600" style="margin:0;">Applications by Job Role</h3>
+            <div id="analyticsRoleChart" class="stack-sm scroll-y" style="max-height:240px;"></div>
+          </div>
+          <div class="surface p-3 stack-sm">
+            <h3 class="text-sm fw-600" style="margin:0;">Resume Version Performance</h3>
+            <div id="analyticsResumeChart" class="stack-sm scroll-y" style="max-height:240px;"></div>
+          </div>
+        </div>
+
+        <div id="analyticsDataQuality" class="alert-box alert-info text-xs"></div>
+
+        <div class="grid-insights">
+          <div class="stack">
+            <div class="surface p-3 stack">
+              <div class="row-between">
+                <div>
+                  <h2 class="text-sm fw-600" style="margin:0;">7-Day Outreach Activity</h2>
+                  <p class="text-xs muted" style="margin:2px 0 0;">Sent vs replies received</p>
+                </div>
+                <div class="row text-xs muted">
+                  <span class="row"><span class="dot" style="background:var(--primary);"></span>Sent</span>
+                  <span class="row"><span class="dot" style="background:var(--success);"></span>Replied</span>
+                </div>
+              </div>
+              <div id="weeklyChart" class="weekly-chart"></div>
+            </div>
+            <div class="surface" style="overflow:hidden;">
+              <div class="row-between p-3" style="border-bottom:1px solid var(--border);">
+                <h2 class="text-sm fw-600" style="margin:0;">Recent Action Timeline</h2>
+                <span id="activityCount" class="text-xs muted tabular">0 actions</span>
+              </div>
+              <div id="globalActivityList" class="scroll-y"></div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="surface p-3 stack">
+              <h2 class="text-sm fw-600" style="margin:0;">By Channel Readiness</h2>
+              <div id="channelChart" class="stack-sm"></div>
+            </div>
+            <div class="surface p-3 stack">
+              <div class="row-between"><h2 class="text-sm fw-600" style="margin:0;">By Location (District / State)</h2><span class="text-xs muted">Click to filter</span></div>
+              <div id="districtChart" class="stack-sm"></div>
+            </div>
+            <div class="surface p-3 stack">
+              <div class="row-between"><h2 class="text-sm fw-600" style="margin:0;">By Sector Performance</h2><span class="text-xs muted">Click to filter</span></div>
+              <div id="sectorChart" class="stack-sm scroll-y" style="max-height:280px;"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -885,6 +1108,7 @@
             <button id="btnExportCompaniesCsv" class="btn btn-sm">Companies CSV</button>
             <button id="btnExportContactsCsv" class="btn btn-sm">Contacts CSV</button>
             <button id="btnExportAppsCsv" class="btn btn-sm">Applications CSV</button>
+            <button id="btnExportVacanciesCsv" class="btn btn-sm">Vacancies CSV</button>
             <button id="btnExportJson" class="btn btn-sm">JSON Backup</button>
             <label class="btn btn-sm" style="cursor:pointer;">Import JSON<input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" /></label>
           </div>
@@ -900,6 +1124,178 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Vacancy Modal -->
+  <div id="vacancyModal" class="overlay center hidden" role="dialog" aria-modal="true">
+    <div class="backdrop" data-close="vacancyModal"></div>
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <div>
+          <h2 id="vmTitle" class="text-base fw-600" style="margin:0;">Add Vacancy</h2>
+          <p class="text-xs muted" style="margin:2px 0 0;">Live rule-based compatibility preview updates as you enter details.</p>
+        </div>
+        <button class="btn btn-sm" data-close="vacancyModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="vmDupWarning" class="alert-box alert-warn hidden"></div>
+        <div id="vmMatchPreview" class="alert-box alert-info hidden"></div>
+        <div class="grid-2">
+          <div class="span-2"><label class="field-label" for="vmJobTitle">Job Title *</label><input id="vmJobTitle" type="text" class="field" placeholder="e.g. Junior Data Analyst" /></div>
+          <div><label class="field-label" for="vmCompanySelect">Linked CRM Company (Optional)</label><select id="vmCompanySelect" class="field"><option value="">— External / Not in CRM —</option></select></div>
+          <div><label class="field-label" for="vmCompanyName">Company Name *</label><input id="vmCompanyName" type="text" class="field" placeholder="e.g. Acme Analytics" /></div>
+          <div><label class="field-label" for="vmStatus">Vacancy Status</label>
+            <select id="vmStatus" class="field">
+              <option value="Open">Open</option>
+              <option value="Unverified">Unverified</option>
+              <option value="Expired">Expired</option>
+              <option value="Closed">Closed</option>
+            </select>
+          </div>
+          <div><label class="field-label" for="vmWorkMode">Work Mode</label>
+            <select id="vmWorkMode" class="field">
+              <option value="On-site">On-site</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Remote">Remote</option>
+            </select>
+          </div>
+          <div><label class="field-label" for="vmEmploymentType">Employment Type</label>
+            <select id="vmEmploymentType" class="field">
+              <option value="Full-time">Full-time</option>
+              <option value="Internship">Internship</option>
+              <option value="Contract">Contract</option>
+              <option value="Part-time">Part-time</option>
+            </select>
+          </div>
+          <div><label class="field-label" for="vmSector">Sector / Industry</label><input id="vmSector" type="text" class="field" placeholder="e.g. Healthcare, Retail, IT" /></div>
+          <div><label class="field-label" for="vmLocation">City / Location</label><input id="vmLocation" type="text" class="field" placeholder="e.g. Kochi, Bengaluru, Remote" /></div>
+          <div><label class="field-label" for="vmState">State / Region</label><input id="vmState" list="vmStateOptions" type="text" class="field" placeholder="e.g. Kerala, Karnataka, Remote" /><datalist id="vmStateOptions"></datalist></div>
+          <div><label class="field-label" for="vmQualification">Qualification</label><input id="vmQualification" type="text" class="field" placeholder="e.g. B.Tech, MBA, Any Graduate" /></div>
+          <div><label class="field-label" for="vmExperienceReq">Experience Requirements</label><input id="vmExperienceReq" type="text" class="field" placeholder="e.g. Fresher, 0-2 years, 2+ yrs" /></div>
+          <div><label class="field-label" for="vmSalaryRange">Salary Range (Optional)</label><input id="vmSalaryRange" type="text" class="field" placeholder="e.g. ₹4–6 LPA" /></div>
+          <div><label class="field-label" for="vmSource">Job Source</label><input id="vmSource" type="text" class="field" placeholder="e.g. LinkedIn, Naukri, Company Careers" /></div>
+          <div><label class="field-label" for="vmPublishedDate">Published Date</label><input id="vmPublishedDate" type="date" class="field" /></div>
+          <div><label class="field-label" for="vmDeadline">Application Deadline</label><input id="vmDeadline" type="date" class="field" /></div>
+          <div><label class="field-label" for="vmLastVerified">Last Verified Date</label><input id="vmLastVerified" type="date" class="field" /></div>
+          <div><label class="field-label" for="vmApplicationUrl">Application URL</label><input id="vmApplicationUrl" type="url" class="field" placeholder="https://..." /></div>
+          <div class="span-2"><label class="field-label" for="vmRequiredSkills">Required Skills (comma-separated)</label><input id="vmRequiredSkills" type="text" class="field" placeholder="e.g. SQL, Excel, Power BI, Python" /></div>
+          <div class="span-2"><label class="field-label" for="vmJobDescription">Job Description</label><textarea id="vmJobDescription" rows="3" class="field" placeholder="Paste key responsibilities and eligibility criteria..."></textarea></div>
+          <div class="span-2"><label class="field-label" for="vmNotes">Notes</label><textarea id="vmNotes" rows="2" class="field" placeholder="Verification notes, referral hints..."></textarea></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="vmConvertBtn" class="btn hidden">Convert to Application</button>
+        <button id="vmArchiveBtn" class="btn hidden">Archive</button>
+        <button id="vmDeleteBtn" class="btn btn-danger hidden">Remove</button>
+        <div class="flex-1"></div>
+        <button class="btn" data-close="vacancyModal">Cancel</button>
+        <button id="vmSaveBtn" class="btn btn-primary">Save Vacancy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vacancy Bulk CSV Import Modal -->
+  <div id="vacCsvModal" class="overlay center hidden" role="dialog" aria-modal="true">
+    <div class="backdrop" data-close="vacCsvModal"></div>
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <div>
+          <h2 class="text-base fw-600" style="margin:0;">Bulk Import Vacancies (CSV)</h2>
+          <p class="text-xs muted" style="margin:2px 0 0;">Validates required fields, blocks unsafe URLs, detects duplicate URLs/titles, and previews before import.</p>
+        </div>
+        <button class="btn btn-sm" data-close="vacCsvModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+          <div class="row-wrap">
+            <label class="btn btn-primary" style="cursor:pointer;">
+              Choose CSV File
+              <input id="vacCsvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+            </label>
+            <button id="btnDownloadVacCsvSample" class="btn">Download Sample CSV</button>
+          </div>
+          <label class="row text-xs muted">
+            <input id="vacCsvSkipDupes" type="checkbox" checked /> Skip detected duplicates
+          </label>
+        </div>
+        <div>
+          <label class="field-label" for="vacCsvPasteBox">Or paste CSV rows directly</label>
+          <textarea id="vacCsvPasteBox" rows="4" class="field text-xs" placeholder="jobTitle,companyName,requiredSkills,qualification,experienceReq,employmentType,workMode,location,state,sector,salaryRange,source,applicationUrl,publishedDate,deadline,status,jobDescription"></textarea>
+        </div>
+        <div class="row-between">
+          <span id="vacCsvPreviewSummary" class="text-xs muted">Upload or paste a CSV to preview rows.</span>
+          <button id="btnParseVacCsvPreview" class="btn">Preview Import</button>
+        </div>
+        <div id="vacCsvPreviewWrap" class="hidden table-wrap surface-subtle" style="max-height:260px; overflow:auto;">
+          <table class="crm-table compact text-xs">
+            <thead><tr><th>Status</th><th>Job Title</th><th>Company</th><th>Location / Mode</th><th>Match</th><th>Issue</th></tr></thead>
+            <tbody id="vacCsvPreviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close="vacCsvModal">Cancel</button>
+        <button id="btnConfirmVacCsvImport" class="btn btn-primary" disabled>Import Valid Vacancies</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Candidate Profile & Matching Weights Modal -->
+  <div id="candidateModal" class="overlay center hidden" role="dialog" aria-modal="true">
+    <div class="backdrop" data-close="candidateModal"></div>
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <div>
+          <h2 class="text-base fw-600" style="margin:0;">Candidate Profile &amp; Matching Engine</h2>
+          <p class="text-xs muted" style="margin:2px 0 0;">Configurable for any candidate — drives transparent, rule-based compatibility scoring.</p>
+        </div>
+        <button class="btn btn-sm" data-close="candidateModal">✕</button>
+      </div>
+      <div class="drawer-tabs">
+        <button id="cmTabProfile" class="tab-btn active">Candidate Profile</button>
+        <button id="cmTabWeights" class="tab-btn">Matching Weights</button>
+      </div>
+      <div id="cmPaneProfile" class="modal-body">
+        <div class="grid-2">
+          <div><label class="field-label" for="candEducation">Education / Highest Degree</label><input id="candEducation" type="text" class="field" placeholder="e.g. B.Tech Computer Science, B.Com, MBA" /></div>
+          <div><label class="field-label" for="candExpYears">Experience (Years)</label><input id="candExpYears" type="number" min="0" max="50" step="0.5" class="field" placeholder="0" /></div>
+          <div class="span-2"><label class="field-label" for="candQualifications">Qualifications &amp; Certifications (comma-separated)</label><input id="candQualifications" type="text" class="field" placeholder="e.g. B.Tech, Google Data Analytics, Excel Certification" /></div>
+          <div class="span-2"><label class="field-label" for="candSkills">Technical &amp; Domain Skills (comma-separated)</label><textarea id="candSkills" rows="2" class="field" placeholder="e.g. Excel, SQL, Power BI, Python, Tableau, Statistics"></textarea></div>
+          <div class="span-2"><label class="field-label" for="candRoles">Preferred Job Roles (comma-separated)</label><input id="candRoles" type="text" class="field" placeholder="e.g. Data Analyst, Business Analyst, MIS Executive" /></div>
+          <div class="span-2"><label class="field-label" for="candIndustries">Preferred Industries / Sectors (comma-separated)</label><input id="candIndustries" type="text" class="field" placeholder="e.g. Healthcare, Retail, Banking, IT, Logistics" /></div>
+          <div class="span-2">
+            <label class="field-label">Preferred Locations (India &amp; Remote)</label>
+            <div id="candLocationsWrap" class="loc-checks text-xs"></div>
+          </div>
+          <div><label class="field-label" for="candCustomLocs">Additional Preferred Cities / States</label><input id="candCustomLocs" type="text" class="field" placeholder="e.g. Kochi, Hyderabad, Pune" /></div>
+          <div>
+            <label class="field-label">Work Mode Preferences</label>
+            <div class="row-wrap text-xs" style="padding-top:6px;">
+              <label class="row"><input id="candModeOnsite" type="checkbox" checked /> On-site</label>
+              <label class="row"><input id="candModeHybrid" type="checkbox" checked /> Hybrid</label>
+              <label class="row"><input id="candModeRemote" type="checkbox" checked /> Remote</label>
+            </div>
+          </div>
+          <div><label class="field-label" for="candResumes">Resume Versions (comma-separated)</label><input id="candResumes" type="text" class="field" placeholder="e.g. Resume_DA_v2.pdf, Resume_BA_v1.pdf" /></div>
+          <div><label class="field-label" for="candMinSalary">Minimum Salary Preference (LPA, Optional)</label><input id="candMinSalary" type="number" min="0" step="0.5" class="field" placeholder="e.g. 4" /></div>
+          <div><label class="field-label" for="candWeeklyGoal">Weekly Outreach + Application Goal</label><input id="candWeeklyGoal" type="number" min="1" max="200" step="1" class="field" placeholder="30" /></div>
+        </div>
+      </div>
+      <div id="cmPaneWeights" class="modal-body hidden">
+        <div class="alert-box alert-info text-xs">
+          Adjust how heavily each criterion contributes to the compatibility score. Weights are normalized automatically over available vacancy criteria. <strong>Compatibility score ≠ hiring probability.</strong>
+        </div>
+        <div id="matchWeightsList" class="stack-sm"></div>
+        <div class="row-between">
+          <button id="btnResetMatchWeights" type="button" class="btn btn-sm">Restore Default Weights</button>
+          <span id="matchWeightsTotal" class="text-xs muted tabular">Total weight: 100</span>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close="candidateModal">Cancel</button>
+        <button id="btnSaveCandidate" class="btn btn-primary">Save Profile &amp; Weights</button>
       </div>
     </div>
   </div>
@@ -966,7 +1362,7 @@
     <div class="backdrop" data-close="cmdModal"></div>
     <div class="modal" style="max-width:520px;">
       <div class="row p-3" style="border-bottom:1px solid var(--border);">
-        <input id="cmdInput" type="text" class="field flex-1" placeholder="Jump to any company, HR contact, or application..." />
+        <input id="cmdInput" type="text" class="field flex-1" placeholder="Search companies, vacancies, HR contacts, applications, or views..." />
         <span class="kbd">ESC</span>
       </div>
       <div id="cmdResults" class="scroll-y" style="max-height:360px;"></div>
@@ -981,9 +1377,11 @@
 
   <script src="/js/seed.js"></script>
   <script src="/js/utils.js"></script>
+  <script src="/js/matching.js"></script>
   <script src="/js/analytics.js"></script>
   <script src="/js/db.js"></script>
   <script src="/js/sync.js"></script>
+  <script src="/js/intelligence-ui.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

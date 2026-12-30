@@ -38,6 +38,7 @@ const SHEETS = {
   companies: "CRM_Companies",
   contacts: "CRM_Contacts",
   applications: "CRM_Applications",
+  vacancies: "CRM_Vacancies",
   logs: "CRM_Logs",
   settings: "CRM_Settings",
   processedOps: "CRM_ProcessedOps",
@@ -45,10 +46,11 @@ const SHEETS = {
   mirrorTracker: "Tracker",
   mirrorContacts: "Contacts",
   mirrorApplications: "Applications",
+  mirrorVacancies: "Vacancies",
   mirrorLogs: "Activity_Log"
 };
 
-const VALID_COLLECTIONS = new Set(["companies", "contacts", "applications", "logs", "settings"]);
+const VALID_COLLECTIONS = new Set(["companies", "contacts", "applications", "vacancies", "logs", "settings"]);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const ALLOWED_FIELDS = {
@@ -68,9 +70,16 @@ const ALLOWED_FIELDS = {
     "notes", "archived", "deletedAt", "version", "updatedAt", "updatedBy"
   ],
   applications: [
-    "id", "companyId", "contactId", "jobTitle", "vacancyUrl", "jobDescription",
+    "id", "companyId", "contactId", "vacancyId", "jobTitle", "vacancyUrl", "jobDescription",
     "appliedDate", "channel", "resumeVersion", "status", "followUpDate",
-    "interviewDate", "salaryInfo", "notes", "archived", "deletedAt",
+    "interviewDate", "salaryInfo", "location", "sector", "notes", "archived", "deletedAt",
+    "version", "updatedAt", "updatedBy"
+  ],
+  vacancies: [
+    "id", "companyId", "companyName", "jobTitle", "jobDescription", "requiredSkills",
+    "qualification", "experienceReq", "employmentType", "workMode", "location", "state",
+    "sector", "salaryRange", "source", "applicationUrl", "publishedDate", "deadline",
+    "lastVerifiedAt", "status", "archived", "deletedAt", "createdAt", "notes",
     "version", "updatedAt", "updatedBy"
   ],
   logs: [
@@ -78,11 +87,12 @@ const ALLOWED_FIELDS = {
     "version", "updatedAt", "updatedBy", "deletedAt"
   ],
   settings: [
-    "id", "profile", "templates", "dailyGoal", "version", "updatedAt", "updatedBy"
+    "id", "profile", "templates", "candidate", "matchWeights", "savedViews", "locations",
+    "dailyGoal", "weeklyGoal", "version", "updatedAt", "updatedBy"
   ]
 };
 
-const URL_FIELDS = new Set(["website", "careersUrl", "linkedinUrl", "vacancyUrl"]);
+const URL_FIELDS = new Set(["website", "careersUrl", "linkedinUrl", "vacancyUrl", "applicationUrl"]);
 
 /**
  * One-time helper: run from the Apps Script editor to generate & store a strong secret token.
@@ -216,6 +226,47 @@ function sanitizeRecord(collection, input) {
         });
         out[key] = sub;
       }
+    } else if (key === "candidate" || key === "matchWeights") {
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        const sub = {};
+        Object.keys(v).slice(0, 30).forEach(function (sk) {
+          if (FORBIDDEN_KEYS.has(sk)) return;
+          const ck = sanitizeString(sk, 40);
+          const sv = v[sk];
+          if (Array.isArray(sv)) {
+            sub[ck] = sv.slice(0, 100).map(function (item) { return sanitizeString(item, 120); }).filter(Boolean);
+          } else if (typeof sv === "number") {
+            sub[ck] = isFinite(sv) ? sv : 0;
+          } else if (typeof sv === "boolean") {
+            sub[ck] = sv;
+          } else if (sv === null) {
+            sub[ck] = null;
+          } else {
+            sub[ck] = sanitizeString(sv, 600);
+          }
+        });
+        out[key] = sub;
+      }
+    } else if (key === "locations" && Array.isArray(v)) {
+      out[key] = v.slice(0, 80).map(function (item) { return sanitizeString(item, 80); }).filter(Boolean);
+    } else if (key === "savedViews" && Array.isArray(v)) {
+      out[key] = v.slice(0, 40).map(function (item) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+        const cleanView = {
+          id: sanitizeString(item.id || "", 60),
+          name: sanitizeString(item.name || "", 80),
+          tab: sanitizeString(item.tab || "companies", 24),
+          filters: {}
+        };
+        if (item.filters && typeof item.filters === "object" && !Array.isArray(item.filters)) {
+          Object.keys(item.filters).slice(0, 20).forEach(function (fk) {
+            if (FORBIDDEN_KEYS.has(fk)) return;
+            const fv = item.filters[fk];
+            cleanView.filters[sanitizeString(fk, 32)] = typeof fv === "boolean" ? fv : sanitizeString(fv, 120);
+          });
+        }
+        return cleanView.id && cleanView.name ? cleanView : null;
+      }).filter(Boolean);
     } else if (typeof v === "boolean") {
       out[key] = v;
     } else if (typeof v === "number") {
@@ -223,7 +274,7 @@ function sanitizeRecord(collection, input) {
     } else if (v === null) {
       out[key] = null;
     } else {
-      out[key] = sanitizeString(v, key === "jobDescription" || key === "notes" ? 4000 : 1000);
+      out[key] = sanitizeString(v, key === "jobDescription" || key === "notes" || key === "requiredSkills" ? 4000 : 1000);
     }
   }
   if (!out.id || typeof out.id !== "string" || !/^[A-Za-z0-9._:-]{2,80}$/.test(out.id)) return null;
@@ -454,6 +505,31 @@ function updateMirrors(ss, touched) {
     sh.setFrozenRows(1);
   }
 
+  if (touched.vacancies) {
+    const ctx = loadCollectionMap(ss, "vacancies");
+    const list = Object.keys(ctx.map).map(function (k) { return ctx.map[k]; }).filter(function (r) { return !r.deletedAt; });
+    const sh = getOrCreateSheet(ss, SHEETS.mirrorVacancies);
+    const headers = [
+      "ID", "Company ID", "Company Name", "Job Title", "Status", "Work Mode", "Employment Type",
+      "Location", "State", "Sector", "Required Skills", "Qualification", "Experience Req",
+      "Salary Range", "Source", "Application URL", "Published", "Deadline", "Last Verified",
+      "Archived", "Notes", "Version", "Updated At"
+    ];
+    const rows = list.map(function (r) {
+      return [
+        r.id, r.companyId || "", r.companyName || "", r.jobTitle || "", r.status || "Unverified",
+        r.workMode || "", r.employmentType || "", r.location || "", r.state || "", r.sector || "",
+        r.requiredSkills || "", r.qualification || "", r.experienceReq || "", r.salaryRange || "",
+        r.source || "", r.applicationUrl || "", r.publishedDate || "", r.deadline || "", r.lastVerifiedAt || "",
+        r.archived ? "Yes" : "No", r.notes || "", r.version || 1, r.updatedAt || ""
+      ].map(sheetSafe);
+    });
+    sh.clearContents();
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    if (rows.length) sh.getRange(2, 1, rows.length, headers.length).setValues(rows);
+    sh.setFrozenRows(1);
+  }
+
   if (touched.logs) {
     const ctx = loadCollectionMap(ss, "logs");
     const list = Object.keys(ctx.map).map(function (k) { return ctx.map[k]; }).filter(function (r) { return !r.deletedAt; });
@@ -475,7 +551,7 @@ function handlePull(ss, body) {
   maybeMigrateLegacyState(ss);
   const since = sanitizeString(body.since || "", 60);
   const out = {};
-  ["companies", "contacts", "applications", "logs", "settings"].forEach(function (col) {
+  ["companies", "contacts", "applications", "vacancies", "logs", "settings"].forEach(function (col) {
     const ctx = loadCollectionMap(ss, col);
     out[col] = Object.keys(ctx.map)
       .map(function (k) { return ctx.map[k]; })

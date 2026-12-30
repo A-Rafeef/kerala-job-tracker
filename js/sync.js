@@ -291,7 +291,7 @@
       const cols = resp.collections || {};
       let updatedCount = 0;
 
-      for (const col of ["companies", "contacts", "applications", "logs", "settings"]) {
+      for (const col of ["companies", "contacts", "applications", "vacancies", "logs", "settings"]) {
         const incoming = Array.isArray(cols[col]) ? cols[col] : [];
         if (!incoming.length) continue;
         const localAll = await DB.getAll(col);
@@ -344,7 +344,7 @@
   /** Push every local record to seed an empty sheet safely */
   async function pushAllRecords() {
     if (!isConfigured()) throw new Error("Configure Web App URL and Secret Token first.");
-    const cols = ["companies", "contacts", "applications", "logs", "settings"];
+    const cols = ["companies", "contacts", "applications", "vacancies", "logs", "settings"];
     let count = 0;
     for (const col of cols) {
       const items = await DB.getAll(col);

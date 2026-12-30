@@ -1,21 +1,26 @@
-# Kerala Job Outreach CRM
+# Job Outreach & Opportunity CRM
 
-A modular, offline-first personal **Job Outreach CRM** built to track companies (Kerala and beyond), multiple HR contacts per company, multiple job applications per company, WhatsApp/Email outreach, interviews, and follow-ups — with **conflict-free Google Sheets sync**, **explicit outreach confirmation**, **automatic safety backups**, and **zero hardcoded credentials**.
+An offline-first, rule-based personal **Job Search & Outreach CRM** (originally built for Kerala Non-IT outreach and now expanded across **India & Remote**) with **vacancy tracking**, **configurable candidate matching**, **smart company recommendations**, a **deduplicated daily planner**, **advanced analytics**, and **conflict-free Google Sheets sync** — at zero monthly cost.
+
+> See [`docs/SCORING.md`](./docs/SCORING.md) for the exact rule-based matching formula, weights, insufficient-data guard, company recommendation criteria, and analytics metric definitions/denominators.
 
 ## Architecture
 
-- `index.html` — Semantic app shell (Companies, HR Contacts, Applications, Pipeline, Follow-Ups, Insights & Log, Detail Drawer, Modals)
+- `index.html` — Semantic app shell (`Companies`, `Daily Planner`, `Vacancies`, `HR Contacts`, `Applications`, `Pipeline`, `Follow-Ups`, `Analytics & Log`, Detail Drawer, Modals)
 - `styles.css` — Self-contained light/dark theme stylesheet (zero runtime Tailwind CDN dependency)
-- `sw.js` — Service Worker for offline app shell loading (`job-crm-shell-v4`)
+- `sw.js` — Service Worker for offline app shell loading (`job-crm-shell-v5`)
 - `manifest.json` — Installable PWA metadata
 - `vercel.json` — Security headers (strict CSP, `no-referrer`, `nosniff`, `X-Frame-Options: DENY`, `sw.js` no-cache)
-- `js/seed.js` — 110 verified Kerala Non-IT seed companies
-- `js/utils.js` — XSS escaping, safe URL/mailto validation, CSV formula-injection guard, RFC-4180 CSV parser, JSON backup schema validator, duplicate detection, prototype-pollution stripping
-- `js/analytics.js` — Pure analytics & outreach state-consistency module (KPIs, streak, weekly series, grouped stats, action toggles, stage transitions)
-- `js/db.js` — IndexedDB persistence (`kerala_job_crm_v3`) with `localStorage` fallback, automatic migration from legacy v1/v2 data, and automatic pre-migration/pre-import/pre-reset snapshots
-- `js/sync.js` — Record-level versioned sync engine, persistent offline queue, exponential backoff retry, idempotent `opId`, pull protection for unsynced/conflicting records, conflict resolution, and sanitized `lastError` reporting
-- `js/app.js` — UI controller with explicit WhatsApp/Email sent confirmation, Undo history logging, debounced search (`120ms`), and `requestAnimationFrame`-coalesced rendering
-- `Code.gs` — Hardened Google Apps Script API v2 backend
+- `js/seed.js` — 110 verified Kerala Non-IT seed companies (zero fabricated vacancies or contacts)
+- `js/utils.js` — XSS escaping, safe URL/mailto validation, CSV formula-injection guard, RFC-4180 CSV parser, JSON backup validator (with optional `vacancies` backward compatibility), company & vacancy duplicate detection
+- `js/matching.js` — Transparent rule-based matching engine (`evaluateVacancyMatch`), company recommender (`recommendCompanies`), and deduplicated daily planner (`buildDailyPlan`)
+- `js/analytics.js` — Pure outreach state-consistency module + `computeAdvancedAnalytics` (filters, exact denominators, zero-division `N/A` safety, response time, channel/role/location/sector/resume breakdowns, daily/weekly goals)
+- `js/db.js` — IndexedDB persistence (`kerala_job_crm_v3`, schema v2 adding `vacancies` store) with `localStorage` fallback, legacy migration, and automatic `pre-migration`/`pre-import`/`pre-reset` snapshots
+- `js/sync.js` — Record-level versioned sync engine (`companies`, `contacts`, `applications`, `vacancies`, `logs`, `settings`), persistent offline queue, exponential backoff, idempotent `opId`, pull protection, conflict resolution, and sanitized `lastError`
+- `js/intelligence-ui.js` — UI controller for Vacancy Tracker, Vacancy CSV Import/Export, Candidate Profile & Match Weights, Daily Planner, Smart Company Recommendations, Saved Views, and Advanced Analytics
+- `js/app.js` — Core CRM controller (Companies, Contacts, Applications, Pipeline, Follow-Ups, explicit WA/Email sent confirmation, Undo history logging, debounced search, rAF render coalescing, enhanced `⌘K` search)
+- `Code.gs` — Hardened Google Apps Script API v2 backend (now includes `CRM_Vacancies`, formula-safe `Vacancies` mirror tab, and sanitized `candidate`/`matchWeights`/`savedViews`/`locations` settings)
+- `docs/SCORING.md` — Transparent documentation of all scoring rules and analytics formulas
 - `tests/run-tests.js` — Zero-dependency automated Node test suite
 
 ## Running Automated Tests
@@ -26,52 +31,36 @@ Requires Node.js (no `npm install` needed):
 node tests/run-tests.js
 ```
 
-Covers: syntax checks (JS, `Code.gs`, JSON configs), static security & DOM ID integrity, Apps Script authentication & lockout, `LockService` contention handling, `opId` idempotency, formula-injection escaping, non-overlapping auto-merge & conflict detection, legacy `App_State` migration, offline queue persistence & pull protection, error redaction, JSON backup validation & auto-backup restore, XSS/URL/CSV helpers, phone extraction, duplicate detection, outreach state consistency, and analytics math.
+Covers 29 tests across syntax, static security/DOM IDs, Apps Script auth/lockout, `LockService`, `opId` idempotency, formula-injection escaping, auto-merge & conflicts, offline queue & pull protection, error redaction, backup validation & auto-backup restore, XSS/URL/CSV helpers, outreach consistency, vacancy sync & duplicate detection, rule-based matching & insufficient-data guards, company recommendations, daily planner deduplication, and advanced analytics denominators/filters.
 
-## Security & Sync Setup (Fresh Deployment)
+## Security & Sync Setup (Fresh or Upgrade)
 
+### Fresh Deployment
 1. Open your Google Sheet → **Extensions → Apps Script**.
 2. Replace `Code.gs` with [`Code.gs`](./Code.gs) and save.
-3. Configure your strong secret token (no default PIN fallback):
-   - Run **`setupSecretToken`** once from the Apps Script editor and copy the generated token from **Execution log**, **OR**
-   - Go to **Project Settings → Script Properties** and add `SYNC_SECRET_TOKEN` (minimum 16 characters; 32+ recommended).
-4. Click **Deploy → New deployment → Web app**:
-   - Execute as: **Me**
-   - Who has access: **Anyone**
-5. Copy the `/exec` Web App URL.
-6. In your live CRM website, click **Sync** → paste the Web App URL and Secret Token → click **Save & Sync** (and **Seed / Push All** once if starting a fresh sheet).
+3. Run **`setupSecretToken`** once and copy the generated token from **Execution log** (or set `SYNC_SECRET_TOKEN` in **Project Settings → Script Properties**, min 16 chars; 32+ recommended).
+4. Click **Deploy → New deployment → Web app** (**Execute as: Me**, **Who has access: Anyone**).
+5. Copy the `/exec` URL into your CRM **Sync** modal with your Secret Token → **Save & Sync**.
 
-## Redeploying an Existing Apps Script Backend
-
-If you already deployed an earlier version of `Code.gs`:
-
-1. Open your Google Sheet → **Extensions → Apps Script**.
-2. Paste the latest [`Code.gs`](./Code.gs) into the editor and save (`Ctrl+S` / `Cmd+S`).
-3. Verify `SYNC_SECRET_TOKEN` exists in **Project Settings → Script Properties** (at least 16 characters). If not, run **`setupSecretToken`** once and copy the generated token from **Execution log**.
-4. Click **Deploy → Manage deployments**.
-5. Click the **Edit** (pencil) icon next to your existing Web App deployment.
-6. Under **Version**, choose **New version**.
-7. Confirm **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**.
-   - Updating the existing deployment keeps the same `/exec` URL across all your devices.
-8. On each device, open **Sync** in the CRM:
-   - Enter the strong `SYNC_SECRET_TOKEN` (if upgrading from an older PIN-based setup).
-   - Click **Save & Sync** to flush any queued offline changes and pull the latest normalized records.
-
-> **Note:** Authenticated requests use `POST` JSON bodies (`Content-Type: text/plain;charset=utf-8` to avoid Apps Script CORS preflight) — credentials are never sent in URL query parameters or committed to GitHub.
+### Upgrading / Redeploying Existing Backend (Required for Vacancy & Profile Sync)
+1. Paste the latest [`Code.gs`](./Code.gs) into **Extensions → Apps Script** and save.
+2. Confirm `SYNC_SECRET_TOKEN` is set in **Project Settings → Script Properties**.
+3. Click **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy** (**Execute as: Me**, **Who has access: Anyone**). This preserves your existing `/exec` URL.
+4. Refresh your CRM on each device, click **Sync → Save & Sync**. The new `CRM_Vacancies` and `Vacancies` tabs are created automatically on first vacancy push.
 
 ## Google Sheet Tabs Managed Automatically
 
-- `CRM_Companies`, `CRM_Contacts`, `CRM_Applications`, `CRM_Logs`, `CRM_Settings` — versioned record-level stores
+- `CRM_Companies`, `CRM_Contacts`, `CRM_Applications`, `CRM_Vacancies`, `CRM_Logs`, `CRM_Settings` — versioned record-level stores
 - `CRM_ProcessedOps` — idempotency log preventing duplicate retries/logs
-- `Tracker`, `Contacts`, `Applications`, `Activity_Log` — human-readable, formula-injection-safe mirror views
+- `Tracker`, `Contacts`, `Applications`, `Vacancies`, `Activity_Log` — human-readable, formula-injection-safe mirror views
 
 ## Data Protection & Backward Compatibility
 
-- Existing `localStorage` data (`kerala_nonit_job_tracker_v1` / `v2`) auto-migrates into IndexedDB on first load after saving an automatic pre-migration snapshot.
-- Automatic snapshots are also saved before every JSON backup import and before destructive resets, and can be restored via **Sync → Restore Auto-Backup**.
-- Resetting tracking data preserves your sender profile/templates, offers a **Download Backup First** button, and requires typing `RESET`.
-- Existing `App_State` Google Sheet blobs auto-migrate into normalized `CRM_*` tabs on first pull.
-- Both v3 and legacy v1/v2 JSON backups pass strict schema validation before import.
+- Existing IndexedDB v1 data automatically upgrades to v2 (`vacancies` store added non-destructively).
+- Existing `localStorage` data (`kerala_nonit_job_tracker_v1` / `v2`) and `App_State` sheets migrate automatically with a saved `pre-migration` backup snapshot.
+- JSON backups remain backward compatible whether or not `vacancies` is present.
+- Destructive resets require typing `RESET`, offer **Download Backup First**, save a `pre-reset` auto-backup, and preserve sender profile, candidate profile, and templates.
+- No fabricated vacancies or contacts are bundled — only the 110 verified real companies from the original Google Sheet.
 
 ## Vercel Deployment
 
@@ -79,9 +68,9 @@ Vercel auto-deploys from `main`. No build step is required (Framework Preset: **
 
 ## Known Limitations
 
-- **Live end-to-end verification:** Automated tests run `Code.gs` and frontend modules inside a sandboxed Node runtime with mocked Apps Script APIs. Live browser E2E against a deployed Google Apps Script Web App URL and physical mobile PWA installation still require manual testing after deployment.
-- **Rate limiting is best-effort:** Google Apps Script `CacheService` is ephemeral and shared per script deployment, so auth lockout and request-rate limits reduce abuse but are not a hardened WAF.
-- **Token storage:** The user's `SYNC_SECRET_TOKEN` is stored locally in IndexedDB/browser storage on each device the user connects; use a unique random token and rotate it in Script Properties if a device is lost or compromised.
-- **Offline storage fallback:** When IndexedDB is disabled (e.g. certain restricted private browsing modes), `js/db.js` falls back to `localStorage`, which has smaller storage quotas (~5 MB).
-- **Single-user personal sync:** Google Sheets + Apps Script is designed for personal multi-device sync (mobile + laptop), not high-concurrency multi-user teams.
-- **Hosting setup:** Pushing to GitHub updates `main`, but connecting/importing the repo in Vercel and deploying `Code.gs` inside your Google account are manual steps.
+- **Live browser E2E not run from this VM:** Automated tests execute `Code.gs` and frontend modules in a sandboxed Node runtime with mocked Apps Script APIs. Live browser E2E against a deployed Apps Script Web App URL and physical mobile PWA installation still require manual testing after deployment.
+- **No automatic job-board scraping:** Vacancies are added manually or via CSV import to remain zero-cost, legal, and free of fabricated listings.
+- **Compatibility ≠ Hiring Probability:** Match scores are explainable rule-based indicators, not ML hiring predictions.
+- **Rate limiting is best-effort:** Apps Script `CacheService` is ephemeral per deployment.
+- **Fallback storage limit:** If IndexedDB is disabled, `js/db.js` falls back to `localStorage` (~5 MB).
+- **Single-user personal sync:** Designed for personal laptop + mobile sync rather than multi-user teams.

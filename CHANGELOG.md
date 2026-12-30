@@ -1,6 +1,28 @@
 # Changelog
 
-All notable changes to the Kerala Job Outreach CRM are documented in this file.
+All notable changes to the Job Outreach & Opportunity CRM are documented in this file.
+
+## [4.0.0] - 2026-12-30
+
+### Added
+- **Vacancy Tracker** (`js/intelligence-ui.js`, `js/db.js` IndexedDB schema v2, `Code.gs` `CRM_Vacancies` & formula-safe `Vacancies` mirror tab): full CRUD, archive/restore, soft delete, CSV bulk import with validation/duplicate detection/preview, formula-safe CSV export, live match preview, and one-click **Convert to Application** linking `vacancyId`, location, and sector with zero duplicate data entry.
+- **Configurable Candidate Profile & Match Weights** (`#candidateModal`): education, qualifications, technical skills, experience years, preferred job roles, preferred industries, multi-state & Remote location checkboxes + custom locations, work modes, resume versions, optional minimum salary (LPA), weekly goal, and customizable scoring weight sliders.
+- **Explainable Rule-Based Matching Engine** (`js/matching.js`): weighted compatibility index across required skills, role, qualification, experience, location, work mode, freshness, and eligibility/salary. Displays matched/missing skills, eligibility warnings, recommendation reasons, and explicit insufficient-data / incomplete-profile guards (`score: null` rather than fabricated scores). Clearly distinguishes compatibility score from hiring probability.
+- **Smart Company Recommendations** (`recommendCompanies`): ranks direct HR outreach targets using industry relevance, HR contact availability/verification, preferred locations, open vacancies, outreach history, 7-day cooldown, and user priority — explicitly labeling **`Verified Vacancy`**, **`Unverified Vacancy`**, and **`Potential Employer`**.
+- **Daily Job Search Planner** (`#view-planner`, `buildDailyPlan`): deduplicated daily action plan combining overdue follow-ups, upcoming interviews (7d), suitable open vacancies, high-priority pending applications, contacts requiring verification, and new recommended companies.
+- **Advanced Analytics Dashboard** (`computeAdvancedAnalytics` in `js/analytics.js`, upgraded `#view-insights`): filters by date range, location, sector, job role, channel, and application status; displays total applications, response rate, interview conversion rate, offer conversion rate, average response time (strictly from valid `sentAt`/`repliedAt` timestamps), WhatsApp vs Email vs Call effectiveness, follow-up effectiveness, weekly (8w) & monthly (6m) application trends, role/location/sector/resume breakdowns, daily & weekly goal progress, data-completeness notices, and explicit numerators/denominators (`N/A` on zero denominators).
+- **Expanded Geographical Coverage:** Added configurable multi-state & Remote defaults (`Kerala`, `Karnataka`, `Tamil Nadu`, `Telangana`, `Andhra Pradesh`, `Maharashtra`, `Delhi NCR`, `Other India`, `Remote`) across filters, Candidate Profile, Vacancies, and Analytics.
+- **Saved Views & Enhanced Global Search (`⌘K`):** Save/apply/delete custom filter presets on both Companies and Vacancies; global search now queries Vacancies (with match score), Companies, HR Contacts, Applications, and quick views (`High-Match`, `Expiring`, `Recently Added`, `Planner`, `Starred`).
+- **Scoring & Analytics Documentation** (`docs/SCORING.md`).
+- **Expanded Automated Tests** (`tests/run-tests.js`): grew from 20 to 29 passing tests covering vacancy sync/mirror escaping, duplicate detection, matching guards/weights/expiry, company recommendations & cooldown, planner deduplication, and advanced analytics denominators/filters.
+
+### Changed
+- Broadened visible app title/subtitle and `manifest.json` copy to reflect multi-state India & Remote coverage while keeping all existing Phase 1 & 2 data, repo name, and backward compatibility intact.
+- Bumped Service Worker cache (`sw.js`) to `job-crm-shell-v5` precaching `/js/matching.js` and `/js/intelligence-ui.js`.
+- Extended `validateBackupJSON`, auto-backups, and `exportJsonBackup`/`inputImportJson`/`btnResetAll` to support `vacancies` while remaining backward compatible with older v3 backups without `vacancies`.
+
+### Fixed
+- Fixed empty-profile guard in `evaluateVacancyMatch` so default `preferredLocations` alone do not mark an unconfigured candidate profile as complete.
 
 ## [3.1.0] - 2026-12-30
 

@@ -9,6 +9,8 @@
   const SYNC = window.CRMSync;
   const U = window.CRMUtils;
   const A = window.CRMAnalytics;
+  const M = window.CRMMatching;
+  let intel = null;
 
   const THEME_KEY = "kerala_job_crm_theme";
   const COMPACT_KEY = "kerala_job_crm_compact";
@@ -62,8 +64,20 @@
     companies: [],
     contacts: [],
     applications: [],
+    vacancies: [],
     logs: [],
-    settings: { id: "profile", profile: Object.assign({}, DEFAULT_PROFILE), templates: Object.assign({}, DEFAULT_TEMPLATES), dailyGoal: 10, version: 1 }
+    settings: {
+      id: "profile",
+      profile: Object.assign({}, DEFAULT_PROFILE),
+      templates: Object.assign({}, DEFAULT_TEMPLATES),
+      candidate: Object.assign({}, M.DEFAULT_CANDIDATE),
+      matchWeights: Object.assign({}, M.DEFAULT_MATCH_WEIGHTS),
+      savedViews: [],
+      locations: M.DEFAULT_LOCATIONS.slice(),
+      dailyGoal: 10,
+      weeklyGoal: 30,
+      version: 1
+    }
   };
 
   let ui = {
@@ -80,6 +94,21 @@
     priority: "all",
     sort: "sl",
     quick: "",
+    vacSearch: "",
+    vacStatus: "all",
+    vacMode: "all",
+    vacLocation: "all",
+    vacSort: "match",
+    vacQuick: "",
+    vacArchived: false,
+    pendingVacancyId: "",
+    anDateFrom: "",
+    anDateTo: "",
+    anLocation: "all",
+    anSector: "all",
+    anRole: "",
+    anChannel: "all",
+    anStatus: "all",
     contactSearch: "",
     contactsArchived: false,
     appSearch: "",
@@ -145,24 +174,37 @@
   const getBatchIds = () => A.getBatchIds(activeCompanies(false), Number(store.settings.dailyGoal) || 10);
 
   async function reloadFromDB() {
-    const [companies, contacts, applications, logs, settings] = await Promise.all([
+    const [companies, contacts, applications, vacancies, logs, settings] = await Promise.all([
       DB.getAll("companies"),
       DB.getAll("contacts"),
       DB.getAll("applications"),
+      DB.getAll("vacancies"),
       DB.getAll("logs"),
       DB.get("settings", "profile")
     ]);
     store.companies = companies;
     store.contacts = contacts;
     store.applications = applications;
+    store.vacancies = vacancies || [];
     store.logs = logs.filter((l) => !l.deletedAt).sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")));
     if (settings) {
       store.settings = Object.assign(
-        { id: "profile", dailyGoal: 10, version: 1 },
+        {
+          id: "profile",
+          dailyGoal: 10,
+          weeklyGoal: 30,
+          savedViews: [],
+          locations: M.DEFAULT_LOCATIONS.slice(),
+          version: 1
+        },
         settings,
         {
           profile: Object.assign({}, DEFAULT_PROFILE, settings.profile || {}),
-          templates: Object.assign({}, DEFAULT_TEMPLATES, settings.templates || {})
+          templates: Object.assign({}, DEFAULT_TEMPLATES, settings.templates || {}),
+          candidate: Object.assign({}, M.DEFAULT_CANDIDATE, settings.candidate || {}),
+          matchWeights: Object.assign({}, M.DEFAULT_MATCH_WEIGHTS, settings.matchWeights || {}),
+          savedViews: Array.isArray(settings.savedViews) ? settings.savedViews : [],
+          locations: Array.isArray(settings.locations) && settings.locations.length ? settings.locations : M.DEFAULT_LOCATIONS.slice()
         }
       );
     }
@@ -293,7 +335,7 @@
     $("bulkStageSelect").innerHTML = `<option value="">Stage...</option>` + stageOpts;
 
     const all = activeCompanies(true);
-    const states = [...new Set(all.map((c) => c.state || "Kerala").filter(Boolean))].sort();
+    const states = [...new Set([...(store.settings.locations || M.DEFAULT_LOCATIONS), ...all.map((c) => c.state || "Kerala")].filter(Boolean))].sort();
     const curState = ui.stateFilter;
     $("filterState").innerHTML = `<option value="all">All States</option>` + states.map((s) => `<option value="${U.esc(s)}" ${s === curState ? "selected" : ""}>${U.esc(s)}</option>`).join("");
 
@@ -308,6 +350,7 @@
     ).join("");
     $("ctCompany").innerHTML = compOpts;
     $("apCompany").innerHTML = compOpts;
+    if (intel) intel.populateIntelOptions();
   }
 
   function populateAppContactSelect(companyId, selectedContactId = "") {
@@ -371,10 +414,12 @@
 
     $("headerBadge").textContent = `${k.total} companies`;
     $("tabCountCompanies").textContent = String(k.total);
+    $("tabCountVacancies").textContent = String((store.vacancies || []).filter((v) => !v.deletedAt && !v.archived && v.status !== "Closed" && v.status !== "Expired").length);
     $("tabCountContacts").textContent = String(ctsCount);
     $("tabCountApps").textContent = String(k.appCount);
     $("tabCountFollowups").textContent = String(k.followupsDue);
     $("tabCountFollowups").className = `badge tabular ${k.followupsDue > 0 ? "badge-error" : ""}`;
+    $("tabCountPlanner").textContent = String(k.followupsDue + (store.vacancies || []).filter((v) => !v.deletedAt && !v.archived && v.status === "Open").length);
     $("chipVerify").textContent = `Needs Review (${k.verifyCount})`;
 
     $("kpiTotal").textContent = String(k.total);
@@ -793,12 +838,18 @@
   function performRenderAll() {
     renderPending = false;
     updateKPIs();
+    if (intel) intel.renderSavedViews("companies");
     if (ui.tab === "companies") renderCompanies();
+    if (ui.tab === "planner" && intel) intel.renderPlanner();
+    if (ui.tab === "vacancies" && intel) intel.renderVacancies();
     if (ui.tab === "contacts") renderGlobalContacts();
     if (ui.tab === "applications") renderGlobalApps();
     if (ui.tab === "pipeline") renderKanban();
     if (ui.tab === "followups") renderFollowUps();
-    if (ui.tab === "insights") renderInsights();
+    if (ui.tab === "insights") {
+      renderInsights();
+      if (intel) intel.renderAdvancedAnalytics();
+    }
     if (ui.activeCompanyId) syncDetailDrawer(ui.activeCompanyId);
     renderConflictBanner();
   }
@@ -819,7 +870,7 @@
   function switchTab(tab) {
     ui.tab = tab;
     document.querySelectorAll("header .tab-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-    ["companies", "contacts", "applications", "pipeline", "followups", "insights"].forEach((k) => {
+    ["companies", "planner", "vacancies", "contacts", "applications", "pipeline", "followups", "insights"].forEach((k) => {
       $("view-" + k).classList.toggle("hidden", k !== tab);
     });
     renderAll();
@@ -1169,10 +1220,14 @@
     if (!jobTitle || !companyId) { showToast("Company and job title are required"); return; }
     const existing = ui.editingAppId ? findApp(ui.editingAppId) : null;
     const before = existing ? Object.assign({}, existing) : null;
+    const comp = findCompany(companyId);
+    const vacId = ui.pendingVacancyId || (existing && existing.vacancyId) || "";
+    const vac = vacId && intel ? intel.findVacancy(vacId) : null;
     const rec = {
       id: existing ? existing.id : U.uid("APP"),
       companyId,
       contactId: $("apContact").value || "",
+      vacancyId: vacId,
       jobTitle,
       status: $("apStatus").value,
       appliedDate: $("apAppliedDate").value || "",
@@ -1182,12 +1237,15 @@
       followUpDate: $("apFollowUp").value || "",
       interviewDate: $("apInterview").value || "",
       vacancyUrl: U.safeUrl($("apVacancyUrl").value.trim()),
+      location: (vac && (vac.location || vac.state)) || (existing && existing.location) || (comp ? (comp.state || comp.city) : ""),
+      sector: (vac && vac.sector) || (existing && existing.sector) || (comp ? (comp.sector || comp.industry) : ""),
       jobDescription: U.safeStr($("apDesc").value.trim(), 4000),
       notes: U.safeStr($("apNotes").value.trim(), 3000),
       archived: existing ? !!existing.archived : false,
       deletedAt: null,
       version: existing ? existing.version : 0
     };
+    ui.pendingVacancyId = "";
     await saveRecord("applications", rec, before);
     await addLog(companyId, `${existing ? "Updated" : "Logged"} application: ${jobTitle} (${rec.status})`, "app", rec.contactId, rec.id);
     $("appModal").classList.add("hidden");
@@ -1495,9 +1553,28 @@
   function renderCmd(q) {
     const ql = q.trim().toLowerCase();
     const hits = [];
+    if (!ql) {
+      [
+        { kind: "view", id: "vac-high", title: "High-Match Opportunities (75+)", sub: "Smart View · Vacancies", badge: "View" },
+        { kind: "view", id: "vac-expiring", title: "Expiring Vacancies", sub: "Smart View · Vacancies", badge: "View" },
+        { kind: "view", id: "vac-recent", title: "Recently Added Jobs (7d)", sub: "Smart View · Vacancies", badge: "View" },
+        { kind: "view", id: "planner", title: "Daily Job Search Planner & Recommendations", sub: "Smart View · Planner", badge: "View" },
+        { kind: "view", id: "starred", title: "Starred Companies", sub: "Smart View · Companies", badge: "View" }
+      ].forEach((v) => hits.push(v));
+    }
+    if (intel) {
+      const cand = intel.getCandidate();
+      const weights = intel.getWeights();
+      intel.activeVacancies(true).forEach((v) => {
+        if (!ql || `${v.jobTitle} ${v.companyName} ${v.requiredSkills} ${v.location} ${v.state} ${v.workMode}`.toLowerCase().includes(ql)) {
+          const m = M.evaluateVacancyMatch(v, cand, weights);
+          hits.push({ kind: "vacancy", id: v.id, title: v.jobTitle, sub: `${v.companyName} · ${v.location || v.workMode || "Vacancy"}`, badge: m.scorable ? `${m.score}%` : m.label });
+        }
+      });
+    }
     activeCompanies(true).forEach((c) => {
       if (!ql || `${c.name} ${c.city} ${c.district} ${c.state} ${c.sector}`.toLowerCase().includes(ql)) {
-        hits.push({ kind: "company", id: c.id, title: c.name, sub: `${c.city || c.district} · Company`, badge: stageMeta(c.stage).short });
+        hits.push({ kind: "company", id: c.id, title: c.name, sub: `${c.city || c.district || c.state} · Company`, badge: stageMeta(c.stage).short });
       }
     });
     activeContacts(false).forEach((ct) => {
@@ -1510,7 +1587,7 @@
         hits.push({ kind: "app", id: ap.id, title: ap.jobTitle, sub: "Job Application", badge: ap.status });
       }
     });
-    $("cmdResults").innerHTML = hits.slice(0, 16).map((h) => `
+    $("cmdResults").innerHTML = hits.slice(0, 18).map((h) => `
       <button class="timeline-item cmd-pick" data-kind="${h.kind}" data-id="${U.esc(h.id)}" style="width:100%;border-left:0;border-right:0;border-top:0;background:transparent;text-align:left;cursor:pointer;">
         <div class="flex-1"><div class="text-xs fw-600">${U.esc(h.title)}</div><div class="text-xs muted">${U.esc(h.sub)}</div></div>
         <span class="badge">${U.esc(h.badge)}</span>
@@ -1559,9 +1636,18 @@
       const p = e.target.closest(".cmd-pick");
       if (!p) return;
       $("cmdModal").classList.add("hidden");
-      if (p.dataset.kind === "company") openDetail(p.dataset.id);
-      if (p.dataset.kind === "contact") openContactModal(p.dataset.id);
-      if (p.dataset.kind === "app") openAppModal(p.dataset.id);
+      const k = p.dataset.kind, id = p.dataset.id;
+      if (k === "company") openDetail(id);
+      if (k === "vacancy" && intel) intel.openVacancyModal(id);
+      if (k === "contact") openContactModal(id);
+      if (k === "app") openAppModal(id);
+      if (k === "view") {
+        if (id === "planner") switchTab("planner");
+        else if (id === "starred") { ui.quick = "starred"; syncFilterUI(); switchTab("companies"); }
+        else if (id === "vac-high") { ui.vacQuick = "highmatch"; switchTab("vacancies"); }
+        else if (id === "vac-expiring") { ui.vacQuick = "expiring"; switchTab("vacancies"); }
+        else if (id === "vac-recent") { ui.vacQuick = "recent"; switchTab("vacancies"); }
+      }
     });
 
     $("dailyGoalSelect").addEventListener("change", async (e) => {
@@ -2006,6 +2092,7 @@
           companies: store.companies,
           contacts: store.contacts,
           applications: store.applications,
+          vacancies: store.vacancies,
           logs: store.logs,
           settings: [store.settings]
         }
@@ -2022,7 +2109,7 @@
         if (!check.ok) { showToast("Import blocked: " + check.error); return; }
         if (DB.saveAutoBackup) await DB.saveAutoBackup("pre-import");
         const cols = check.format === "v3" ? check.collections : DB.convertLegacyPayload(check.legacy, DB.buildSeedCompanies());
-        for (const k of ["companies", "contacts", "applications", "logs", "settings"]) {
+        for (const k of ["companies", "contacts", "applications", "vacancies", "logs", "settings"]) {
           if (cols[k] && cols[k].length) await DB.putMany(k, cols[k]);
         }
         await reloadFromDB();
@@ -2051,13 +2138,14 @@
     $("btnResetAll").addEventListener("click", () => {
       openConfirm(
         "Reset tracking data?",
-        "This clears contacts, applications, logs, and pending sync queue on this device and restores the clean 110 seed companies. Your sender profile and templates are preserved, and an automatic snapshot will be saved first.",
+        "This clears contacts, applications, vacancies, logs, and pending sync queue on this device and restores the clean 110 seed companies. Your sender profile, candidate profile, and templates are preserved, and an automatic snapshot will be saved first.",
         "Reset Data",
         async () => {
           if (DB.saveAutoBackup) await DB.saveAutoBackup("pre-reset");
           await DB.clearStore("companies");
           await DB.clearStore("contacts");
           await DB.clearStore("applications");
+          await DB.clearStore("vacancies");
           await DB.clearStore("logs");
           await DB.clearStore("queue");
           await DB.putMany("companies", DB.buildSeedCompanies());
@@ -2122,7 +2210,7 @@
       const inField = ["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement && document.activeElement.tagName) || "");
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openCmd(); return; }
       if (e.key === "Escape") {
-        ["detailModal", "companyModal", "contactModal", "appModal", "csvImportModal", "conflictModal", "syncModal", "profileModal", "confirmModal", "cmdModal"].forEach((m) => $(m).classList.add("hidden"));
+        ["detailModal", "companyModal", "contactModal", "appModal", "vacancyModal", "vacCsvModal", "candidateModal", "csvImportModal", "conflictModal", "syncModal", "profileModal", "confirmModal", "cmdModal"].forEach((m) => $(m).classList.add("hidden"));
         ui.activeCompanyId = null;
         return;
       }
@@ -2139,6 +2227,8 @@
         SYNC.flushQueue(true).then(() => SYNC.pull(false, true));
       }
     });
+
+    if (intel) intel.bindIntelEvents();
   }
 
   async function registerServiceWorker() {
@@ -2158,6 +2248,27 @@
     applyTheme(localStorage.getItem(THEME_KEY) || "");
     await DB.initAndMigrate(DEFAULT_PROFILE, DEFAULT_TEMPLATES);
     await SYNC.init();
+
+    if (window.CRMIntelUI) {
+      intel = window.CRMIntelUI.createController({
+        $,
+        getStore: () => store,
+        getUI: () => ui,
+        saveRecord,
+        addLog,
+        showToast,
+        openConfirm,
+        openDetail,
+        openContactModal,
+        openAppModal,
+        switchTab,
+        downloadFile,
+        renderAll,
+        syncFilterUI,
+        reloadFromDB,
+        DB
+      });
+    }
 
     SYNC.onStatus((st) => {
       const dot = $("syncDot");

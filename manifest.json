@@ -1,7 +1,7 @@
 {
-  "name": "Kerala Job Outreach CRM",
+  "name": "Job Outreach & Opportunity CRM",
   "short_name": "Job CRM",
-  "description": "Personal Job Outreach CRM for tracking companies, HR contacts, applications, WhatsApp/Email outreach, and follow-ups offline and across devices.",
+  "description": "Personal Job Search & Outreach CRM for tracking companies, vacancies, smart matching, HR contacts, applications, analytics, and follow-ups offline across India and Remote.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
