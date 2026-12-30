@@ -19,6 +19,7 @@
   let clientId = "";
   let syncConfig = { url: "", token: "", lastSyncedAt: "", lastPulledSince: "" };
   let conflicts = [];
+  let lastError = "";
   let retryAttempt = 0;
   let retryTimer = null;
   let pushTimer = null;
@@ -29,10 +30,15 @@
   function onStatus(fn) { statusListeners.push(fn); }
   function onRemoteUpdate(fn) { dataListeners.push(fn); }
 
+  function sanitizeError(msg) {
+    return String(msg || "").replace(/token["']?\s*[:=]\s*["']?[^"',\s]+/gi, "token=[redacted]").slice(0, 240);
+  }
+
   function emitStatus(state, detail = "") {
     statusListeners.forEach((fn) => fn({
       state, // idle | offline | pending | syncing | ok | conflict | error
       detail,
+      lastError,
       online: navigator.onLine !== false,
       lastSyncedAt: syncConfig.lastSyncedAt || "",
       conflictCount: conflicts.length
@@ -55,6 +61,7 @@
       await DB.getMeta("syncConfig", {}) || {}
     );
     conflicts = await DB.getMeta("syncConflicts", []) || [];
+    lastError = String(await DB.getMeta("syncLastError", "") || "");
 
     window.addEventListener("online", () => {
       updateBadgeFromQueue();
@@ -100,7 +107,9 @@
     clearTimeout(retryTimer);
     clearTimeout(pushTimer);
     syncConfig = { url: "", token: "", lastSyncedAt: "", lastPulledSince: "" };
+    lastError = "";
     await DB.setMeta("syncConfig", syncConfig);
+    await DB.setMeta("syncLastError", "");
     await updateBadgeFromQueue();
   }
 
@@ -242,18 +251,22 @@
       }
 
       retryAttempt = 0;
+      lastError = "";
       syncConfig.lastSyncedAt = new Date().toISOString();
+      await DB.setMeta("syncLastError", "");
       await DB.setMeta("syncConfig", syncConfig);
       dataListeners.forEach((fn) => fn({ source: "push", count: totalApplied }));
       await updateBadgeFromQueue();
       return { ok: true, applied: totalApplied, conflicts: conflicts.length };
     } catch (err) {
+      lastError = sanitizeError(err && err.message ? err.message : "Sync failed");
+      await DB.setMeta("syncLastError", lastError);
       if (err.code !== "UNAUTHORIZED" && err.code !== "SERVER_NOT_CONFIGURED") {
         scheduleRetry();
       }
-      emitStatus("error", err.message || "Sync failed");
+      emitStatus("error", lastError || "Sync failed");
       if (!silent) throw err;
-      return { ok: false, error: err.message };
+      return { ok: false, error: lastError };
     } finally {
       isSyncing = false;
     }
@@ -305,9 +318,11 @@
       }
 
       retryAttempt = 0;
+      lastError = "";
       const serverTime = resp.serverTime || new Date().toISOString();
       syncConfig.lastPulledSince = serverTime;
       syncConfig.lastSyncedAt = new Date().toISOString();
+      await DB.setMeta("syncLastError", "");
       await DB.setMeta("syncConfig", syncConfig);
 
       if (updatedCount > 0) {
@@ -316,9 +331,11 @@
       await updateBadgeFromQueue();
       return { ok: true, updated: updatedCount };
     } catch (err) {
-      emitStatus("error", err.message || "Pull failed");
+      lastError = sanitizeError(err && err.message ? err.message : "Pull failed");
+      await DB.setMeta("syncLastError", lastError);
+      emitStatus("error", lastError || "Pull failed");
       if (!silent) throw err;
-      return { ok: false, error: err.message };
+      return { ok: false, error: lastError };
     } finally {
       isSyncing = false;
     }
@@ -386,6 +403,7 @@
     pushAllRecords,
     resolveConflict,
     updateBadgeFromQueue,
+    getLastError: () => lastError,
     getClientId: () => clientId
   };
 })(window);

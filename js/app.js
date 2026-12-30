@@ -8,6 +8,7 @@
   const DB = window.CRMDB;
   const SYNC = window.CRMSync;
   const U = window.CRMUtils;
+  const A = window.CRMAnalytics;
 
   const THEME_KEY = "kerala_job_crm_theme";
   const COMPACT_KEY = "kerala_job_crm_compact";
@@ -94,6 +95,8 @@
     undoAction: null,
     csvPreviewRows: [],
     confirmHandler: null,
+    confirmExpect: "",
+    confirmBackupHandler: null,
     swStatus: "Not registered"
   };
 
@@ -133,45 +136,13 @@
   function findContact(id) { return store.contacts.find((c) => c.id === id) || null; }
   function findApp(id) { return store.applications.find((a) => a.id === id) || null; }
 
-  function primaryLocationLabel(c) {
-    if (c.state && c.state !== "Kerala") return c.state;
-    return (c.district || c.city || c.country || "Other").split("/")[0].trim();
-  }
-
-  function isFollowUpDue(c) {
-    if (!c.followUpDate || c.archived || c.stage === "Rejected / Closed" || c.stage === "Offer") return false;
-    return c.followUpDate <= U.todayISO();
-  }
-
-  function isContacted(c) {
-    return !!(c.waSent || c.emailSent || c.called || (c.stage && c.stage !== "Not Contacted"));
-  }
-
-  function isAwaiting(c) {
-    return !!(c.waSent || c.emailSent) && !c.waReplied && !["Replied", "Interview / Call", "Offer", "Rejected / Closed"].includes(c.stage);
-  }
-
-  function isStale(c) {
-    if (!isAwaiting(c)) return false;
-    const sentAt = c.waSentAt || c.emailSentAt;
-    return sentAt && U.daysSince(sentAt) >= 3;
-  }
-
-  function needsVerify(c) {
-    return c.verificationStatus === "Needs Review" || (c.verifyFlag && !c.verified);
-  }
-
-  function getBatchIds() {
-    const goal = Number(store.settings.dailyGoal) || 10;
-    return activeCompanies(false)
-      .filter((c) => !isContacted(c) && !needsVerify(c))
-      .sort((a, b) => {
-        const sc = (x) => (x.waStatus === "Official WhatsApp" ? 10 : 0) + (x.isHrEmail ? 6 : 0) + (x.group === "wa" ? 3 : 0);
-        return sc(b) - sc(a) || (a.sl || 9999) - (b.sl || 9999);
-      })
-      .slice(0, goal)
-      .map((c) => c.id);
-  }
+  const primaryLocationLabel = (c) => A.primaryLocationLabel(c);
+  const isFollowUpDue = (c) => A.isFollowUpDue(c);
+  const isContacted = (c) => A.isContacted(c);
+  const isAwaiting = (c) => A.isAwaiting(c);
+  const isStale = (c) => A.isStale(c);
+  const needsVerify = (c) => A.needsVerify(c);
+  const getBatchIds = () => A.getBatchIds(activeCompanies(false), Number(store.settings.dailyGoal) || 10);
 
   async function reloadFromDB() {
     const [companies, contacts, applications, logs, settings] = await Promise.all([
@@ -240,12 +211,45 @@
     await SYNC.enqueueOp("logs", rec, { baseVersion: 0 });
   }
 
-  function openConfirm(title, message, okLabel, onOk) {
+  function debounce(fn, ms = 120) {
+    let t = null;
+    return function (...args) {
+      clearTimeout(t);
+      t = setTimeout(() => fn.apply(this, args), ms);
+    };
+  }
+
+  function openConfirm(title, message, okLabel, onOk, opts = {}) {
     $("confirmTitle").textContent = title;
     $("confirmBody").textContent = message;
     $("confirmOkBtn").textContent = okLabel || "Confirm";
     ui.confirmHandler = onOk;
+    ui.confirmExpect = opts.requireText ? String(opts.requireText) : "";
+    ui.confirmBackupHandler = typeof opts.onBackup === "function" ? opts.onBackup : null;
+
+    const wrap = $("confirmInputWrap");
+    const inp = $("confirmInput");
+    if (ui.confirmExpect) {
+      $("confirmExpectedText").textContent = ui.confirmExpect;
+      wrap.classList.remove("hidden");
+      inp.value = "";
+      $("confirmOkBtn").disabled = true;
+    } else {
+      wrap.classList.add("hidden");
+      inp.value = "";
+      $("confirmOkBtn").disabled = false;
+    }
+
+    const bkBtn = $("confirmBackupBtn");
+    if (ui.confirmBackupHandler) {
+      bkBtn.classList.remove("hidden");
+      bkBtn.textContent = opts.backupLabel || "Download Backup First";
+    } else {
+      bkBtn.classList.add("hidden");
+    }
+
     $("confirmModal").classList.remove("hidden");
+    if (ui.confirmExpect) setTimeout(() => inp.focus(), 20);
   }
 
   function buildTemplate(c, kind) {
@@ -354,85 +358,49 @@
 
   function updateKPIs() {
     const active = activeCompanies(false);
-    const total = active.length;
-    const waTotal = active.filter((c) => c.group === "wa").length;
     const ctsCount = activeContacts(false).length;
     const apps = activeApps(false);
-    const appInterviews = apps.filter((a) => a.status === "Interview" || a.status === "Offer").length;
-
-    let contacted = 0, awaiting = 0, stale = 0, replied = 0, followupsDue = 0, verifyCount = 0;
-    const stageCounts = {};
-    STAGES.forEach((s) => { stageCounts[s.id] = 0; });
-
-    const today = U.todayISO();
-    const sentDays = new Set();
-    let todayCount = 0;
-
-    active.forEach((c) => {
-      stageCounts[c.stage] = (stageCounts[c.stage] || 0) + 1;
-      if (isContacted(c)) contacted++;
-      if (isAwaiting(c)) awaiting++;
-      if (isStale(c)) stale++;
-      if (c.waReplied || ["Replied", "Interview / Call", "Offer"].includes(c.stage)) replied++;
-      if (isFollowUpDue(c)) followupsDue++;
-      if (needsVerify(c)) verifyCount++;
-
-      const dates = [U.dateKey(c.waSentAt), U.dateKey(c.emailSentAt), U.dateKey(c.calledAt)].filter(Boolean);
-      if (dates.includes(today)) todayCount++;
-      dates.forEach((d) => sentDays.add(d));
-    });
-
-    apps.forEach((a) => {
-      if (a.followUpDate && a.followUpDate <= today && !["Offer", "Rejected", "Withdrawn"].includes(a.status)) followupsDue++;
-    });
-
-    let streak = 0;
-    for (let i = 0; i < 60; i++) {
-      const dk = U.todayISO(-i);
-      if (sentDays.has(dk)) streak++;
-      else if (i === 0) continue;
-      else break;
-    }
-
+    const k = A.computeKPIs(active, apps);
     const goal = Number(store.settings.dailyGoal) || 10;
-    $("dailyRing").textContent = `${todayCount}/${goal}`;
-    $("dailyStreak").textContent = `${streak}-day streak`;
-    $("dailyStatusText").textContent = todayCount >= goal ? `Goal reached (${todayCount} today)` : `${todayCount} of ${goal} contacted today`;
-    $("dailyProgressBar").style.width = `${Math.min(100, Math.round((todayCount / goal) * 100))}%`;
+
+    $("dailyRing").textContent = `${k.todayCount}/${goal}`;
+    $("dailyStreak").textContent = `${k.streak}-day streak`;
+    $("dailyStatusText").textContent = k.todayCount >= goal ? `Goal reached (${k.todayCount} today)` : `${k.todayCount} of ${goal} contacted today`;
+    $("dailyProgressBar").style.width = `${Math.min(100, Math.round((k.todayCount / goal) * 100))}%`;
     $("dailyGoalSelect").value = String(goal);
 
-    $("headerBadge").textContent = `${total} companies`;
-    $("tabCountCompanies").textContent = String(total);
+    $("headerBadge").textContent = `${k.total} companies`;
+    $("tabCountCompanies").textContent = String(k.total);
     $("tabCountContacts").textContent = String(ctsCount);
-    $("tabCountApps").textContent = String(apps.length);
-    $("tabCountFollowups").textContent = String(followupsDue);
-    $("tabCountFollowups").className = `badge tabular ${followupsDue > 0 ? "badge-error" : ""}`;
-    $("chipVerify").textContent = `Needs Review (${verifyCount})`;
+    $("tabCountApps").textContent = String(k.appCount);
+    $("tabCountFollowups").textContent = String(k.followupsDue);
+    $("tabCountFollowups").className = `badge tabular ${k.followupsDue > 0 ? "badge-error" : ""}`;
+    $("chipVerify").textContent = `Needs Review (${k.verifyCount})`;
 
-    $("kpiTotal").textContent = String(total);
-    $("kpiTotalSub").textContent = `${waTotal} WA · ${total - waTotal} No WA`;
-    const pct = total ? Math.round((contacted / total) * 100) : 0;
-    $("kpiContacted").textContent = String(contacted);
-    $("kpiContactedSub").textContent = `${pct}% of active`;
-    $("kpiAwaiting").textContent = String(awaiting);
-    $("kpiAwaitingSub").textContent = `${stale} stale (3+ days)`;
-    $("kpiReplied").textContent = String(replied);
-    $("kpiRepliedSub").textContent = `${contacted ? Math.round((replied / contacted) * 100) : 0}% reply rate`;
-    $("kpiApps").textContent = String(apps.length);
-    $("kpiAppsSub").textContent = `${appInterviews} interview/offer`;
-    $("kpiFollowup").textContent = String(followupsDue);
-    $("kpiFollowupDot").style.background = followupsDue > 0 ? "var(--error)" : "var(--warning)";
+    $("kpiTotal").textContent = String(k.total);
+    $("kpiTotalSub").textContent = `${k.waTotal} WA · ${k.nowaTotal} No WA`;
+    $("kpiContacted").textContent = String(k.contacted);
+    $("kpiContactedSub").textContent = `${k.contactedPct}% of active`;
+    $("kpiAwaiting").textContent = String(k.awaiting);
+    $("kpiAwaitingSub").textContent = `${k.stale} stale (3+ days)`;
+    $("kpiReplied").textContent = String(k.replied);
+    $("kpiRepliedSub").textContent = `${k.replyRate}% reply rate`;
+    $("kpiApps").textContent = String(k.appCount);
+    $("kpiAppsSub").textContent = `${k.appInterviews} interview/offer`;
+    $("kpiFollowup").textContent = String(k.followupsDue);
+    $("kpiFollowupDot").style.background = k.followupsDue > 0 ? "var(--error)" : "var(--warning)";
 
-    $("progressSummary").textContent = `${contacted} / ${total} contacted (${pct}%) · ${replied} replied · ${awaiting} awaiting`;
+    const sc = k.stageCounts;
+    $("progressSummary").textContent = `${k.contacted} / ${k.total} contacted (${k.contactedPct}%) · ${k.replied} replied · ${k.awaiting} awaiting`;
     const segs = [
-      { label: "Interview / Offer", val: (stageCounts["Interview / Call"] || 0) + (stageCounts["Offer"] || 0), color: "var(--accent-2)" },
-      { label: "Replied", val: stageCounts["Replied"] || 0, color: "var(--link)" },
-      { label: "Sent / Follow-Up", val: (stageCounts["Message Sent"] || 0) + (stageCounts["Email Sent"] || 0) + (stageCounts["Follow-Up Needed"] || 0) + (stageCounts["No Reply"] || 0), color: "var(--primary)" },
-      { label: "Closed", val: stageCounts["Rejected / Closed"] || 0, color: "var(--error)" }
+      { label: "Interview / Offer", val: (sc["Interview / Call"] || 0) + (sc["Offer"] || 0), color: "var(--accent-2)" },
+      { label: "Replied", val: sc["Replied"] || 0, color: "var(--link)" },
+      { label: "Sent / Follow-Up", val: (sc["Message Sent"] || 0) + (sc["Email Sent"] || 0) + (sc["Follow-Up Needed"] || 0) + (sc["No Reply"] || 0), color: "var(--primary)" },
+      { label: "Closed", val: sc["Rejected / Closed"] || 0, color: "var(--error)" }
     ];
-    $("funnelBar").innerHTML = segs.filter((s) => s.val > 0).map((s) => `<div style="width:${total ? (s.val / total) * 100 : 0}%; background:${s.color};" title="${U.esc(s.label)}: ${s.val}"></div>`).join("");
+    $("funnelBar").innerHTML = segs.filter((s) => s.val > 0).map((s) => `<div style="width:${k.total ? (s.val / k.total) * 100 : 0}%; background:${s.color};" title="${U.esc(s.label)}: ${s.val}"></div>`).join("");
     $("funnelLegend").innerHTML = segs.map((s) => `<span class="row tabular"><span class="dot" style="background:${s.color};"></span>${U.esc(s.label)}: <strong>${s.val}</strong></span>`).join("") +
-      `<span class="tabular">Not Contacted: <strong>${stageCounts["Not Contacted"] || 0}</strong></span>`;
+      `<span class="tabular">Not Contacted: <strong>${sc["Not Contacted"] || 0}</strong></span>`;
   }
 
   function updateBulkBar(visibleList) {
@@ -773,19 +741,7 @@
 
   function renderInsights() {
     const comps = activeCompanies(false);
-    const days = [];
-    for (let i = 6; i >= 0; i--) {
-      const dk = U.todayISO(-i);
-      const dt = new Date(dk + "T00:00:00");
-      days.push({ key: dk, label: dt.toLocaleDateString("en-IN", { weekday: "short" }), sent: 0, replied: 0 });
-    }
-    const dayMap = Object.fromEntries(days.map((d) => [d.key, d]));
-    comps.forEach((c) => {
-      const sk = U.dateKey(c.waSentAt || c.emailSentAt);
-      if (sk && dayMap[sk]) dayMap[sk].sent++;
-      const rk = U.dateKey(c.waRepliedAt);
-      if (rk && dayMap[rk]) dayMap[rk].replied++;
-    });
+    const days = A.computeWeeklySeries(comps);
     const maxV = Math.max(1, ...days.map((d) => Math.max(d.sent, d.replied)));
     $("weeklyChart").innerHTML = days.map((d) => {
       const sh = d.sent ? Math.max(8, Math.round((d.sent / maxV) * 100)) : 2;
@@ -821,31 +777,21 @@
       return `<div class="stack-sm text-xs"><div class="row-between"><span>${U.esc(g.label)}</span><span class="muted tabular">${done}/${g.items.length}</span></div><div class="progress-track" style="height:7px;"><div class="progress-fill" style="width:${pct}%;background:${g.color};"></div></div></div>`;
     }).join("");
 
-    const locMap = {};
-    comps.forEach((c) => {
-      const k = primaryLocationLabel(c);
-      if (!locMap[k]) locMap[k] = { total: 0, done: 0 };
-      locMap[k].total++;
-      if (isContacted(c)) locMap[k].done++;
-    });
-    $("districtChart").innerHTML = Object.entries(locMap).sort((a, b) => b[1].total - a[1].total).slice(0, 8).map(([name, st]) => {
+    const locStats = A.computeGroupedStats(comps, primaryLocationLabel).slice(0, 8);
+    $("districtChart").innerHTML = locStats.map((st) => {
       const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
-      return `<button class="chart-row-btn drill-loc" data-loc="${U.esc(name)}"><div class="row-between text-xs mb-1"><strong>${U.esc(name)}</strong><span class="muted tabular">${st.done}/${st.total} →</span></div><div class="progress-track" style="height:6px;"><div class="progress-fill" style="width:${pct}%;background:var(--primary);"></div></div></button>`;
+      return `<button class="chart-row-btn drill-loc" data-loc="${U.esc(st.key)}"><div class="row-between text-xs mb-1"><strong>${U.esc(st.key)}</strong><span class="muted tabular">${st.done}/${st.total} →</span></div><div class="progress-track" style="height:6px;"><div class="progress-fill" style="width:${pct}%;background:var(--primary);"></div></div></button>`;
     }).join("");
 
-    const secMap = {};
-    comps.forEach((c) => {
-      const k = c.sector || "Other";
-      if (!secMap[k]) secMap[k] = { total: 0, done: 0 };
-      secMap[k].total++;
-      if (isContacted(c)) secMap[k].done++;
-    });
-    $("sectorChart").innerHTML = Object.entries(secMap).sort((a, b) => b[1].total - a[1].total).map(([name, st]) =>
-      `<button class="chart-row-btn drill-sector row-between text-xs" data-sector="${U.esc(name)}"><span class="truncate">${U.esc(name)}</span><span class="muted tabular">${st.done}/${st.total} →</span></button>`
+    const secStats = A.computeGroupedStats(comps, (c) => c.sector || "Other");
+    $("sectorChart").innerHTML = secStats.map((st) =>
+      `<button class="chart-row-btn drill-sector row-between text-xs" data-sector="${U.esc(st.key)}"><span class="truncate">${U.esc(st.key)}</span><span class="muted tabular">${st.done}/${st.total} →</span></button>`
     ).join("");
   }
 
-  function renderAll() {
+  let renderPending = false;
+  function performRenderAll() {
+    renderPending = false;
     updateKPIs();
     if (ui.tab === "companies") renderCompanies();
     if (ui.tab === "contacts") renderGlobalContacts();
@@ -855,6 +801,13 @@
     if (ui.tab === "insights") renderInsights();
     if (ui.activeCompanyId) syncDetailDrawer(ui.activeCompanyId);
     renderConflictBanner();
+  }
+
+  function renderAll() {
+    if (renderPending) return;
+    renderPending = true;
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(performRenderAll);
+    else setTimeout(performRenderAll, 0);
   }
 
   function renderConflictBanner() {
@@ -888,62 +841,53 @@
     $("compEmailPane").classList.toggle("hidden", tab !== "email");
   }
 
-  async function toggleCompanyAction(id, act) {
+  async function toggleCompanyAction(id, act, forceValue = null) {
     const c = findCompany(id);
     if (!c) return;
     const before = Object.assign({}, c);
-    const now = new Date().toISOString();
-    const labels = {
-      waSent: ["WhatsApp message sent", "WhatsApp sent unmarked", "wa"],
-      waReplied: ["Reply received", "Reply unmarked", "reply"],
-      emailSent: ["Email sent", "Email sent unmarked", "mail"],
-      called: ["Phone call logged", "Call unmarked", "call"],
-      cvSent: ["CV sent", "CV unmarked", "info"],
-      interviewSet: ["Interview scheduled", "Interview unmarked", "app"]
-    };
-    const [onMsg, offMsg, type] = labels[act];
-    c[act] = !c[act];
-    c[act + "At"] = c[act] ? now : "";
-    if (c[act]) {
-      if (act === "waSent" && c.stage === "Not Contacted") { c.stage = "Message Sent"; if (!c.followUpDate) c.followUpDate = U.todayISO(3); }
-      if (act === "emailSent" && c.stage === "Not Contacted") { c.stage = "Email Sent"; if (!c.followUpDate) c.followUpDate = U.todayISO(4); }
-      if (act === "waReplied" && ["Not Contacted", "Message Sent", "Email Sent", "No Reply"].includes(c.stage)) c.stage = "Replied";
-      if (act === "interviewSet" && !["Offer", "Rejected / Closed"].includes(c.stage)) c.stage = "Interview / Call";
-    }
+    const res = A.applyActionToggle(c, act, forceValue);
+    if (!res.changed) return;
     await saveRecord("companies", c, before);
-    await addLog(c.id, c[act] ? onMsg : offMsg, c[act] ? type : "info");
+    await addLog(c.id, res.logText, res.logType);
     renderAll();
-    showToast(c[act] ? onMsg : offMsg, async () => {
+    showToast(res.logText, async () => {
       await saveRecord("companies", before, c, true);
+      await addLog(c.id, `Undid: ${res.logText}`, "info");
       renderAll();
       showToast("Undone");
     });
   }
 
-  async function setCompanyStage(id, newStage) {
+  async function setCompanyStage(id, newStage, silentToast = false) {
     const c = findCompany(id);
-    if (!c || c.stage === newStage) return;
+    if (!c || c.stage === newStage) return null;
     const before = Object.assign({}, c);
-    const old = c.stage;
-    c.stage = newStage;
-    const now = new Date().toISOString();
-    if (newStage === "Message Sent" && !c.waSent) { c.waSent = true; c.waSentAt = now; }
-    if (newStage === "Email Sent" && !c.emailSent) { c.emailSent = true; c.emailSentAt = now; }
-    if (newStage === "Replied" && !c.waReplied) { c.waReplied = true; c.waRepliedAt = now; }
-    if (newStage === "Interview / Call" && !c.interviewSet) { c.interviewSet = true; c.interviewSetAt = now; }
+    const res = A.applyStageTransition(c, newStage);
+    if (!res.changed) return null;
     await saveRecord("companies", c, before);
-    await addLog(c.id, `Stage: ${old} → ${newStage}`, newStage === "Replied" ? "reply" : "info");
-    renderAll();
-    showToast(`Moved to ${newStage}`, async () => {
-      await saveRecord("companies", before, c, true);
+    await addLog(c.id, res.logText, res.logType);
+    if (!silentToast) {
       renderAll();
-    });
+      showToast(`Moved to ${newStage}`, async () => {
+        await saveRecord("companies", before, c, true);
+        await addLog(c.id, `Undid: ${res.logText}`, "info");
+        renderAll();
+        showToast("Undone");
+      });
+    }
+    return { before, after: Object.assign({}, c), logText: res.logText };
+  }
+
+  function hideConfirmBars() {
+    $("waConfirmBar").classList.add("hidden");
+    $("mailConfirmBar").classList.add("hidden");
   }
 
   function openDetail(id) {
     const c = findCompany(id);
     if (!c) return;
     ui.activeCompanyId = id;
+    hideConfirmBars();
     $("detailModal").classList.remove("hidden");
     const low = (c.roleNote || "").toLowerCase();
     $("dTemplateSelect").value = (low.includes("customer") || low.includes("patient") || low.includes("telemedicine") || low.includes("classified")) ? "askHr" : "apply";
@@ -1429,11 +1373,22 @@
     const fb = await DB.isUsingFallback();
     const q = await SYNC.getPendingQueue();
     const cfg = SYNC.getConfig();
+    const lastErr = SYNC.getLastError ? SYNC.getLastError() : "";
+    const autoBk = DB.getAutoBackup ? await DB.getAutoBackup() : null;
     $("stStorageEngine").textContent = fb ? "localStorage (fallback)" : "IndexedDB (persistent)";
     $("stLastSync").textContent = cfg.lastSyncedAt ? U.fmtTime(cfg.lastSyncedAt) : "Never";
     $("stPendingCount").textContent = `${q.length} op${q.length === 1 ? "" : "s"}`;
     $("stConflictCount").textContent = String(SYNC.getConflicts().length);
     $("stSwStatus").textContent = ui.swStatus;
+    $("stLastErrorRow").classList.toggle("hidden", !lastErr);
+    $("stLastError").textContent = lastErr;
+    if (autoBk && autoBk.createdAt) {
+      $("stAutoBackupInfo").textContent = `Last auto-backup: ${U.fmtTime(autoBk.createdAt)} (${autoBk.reason || "snapshot"})`;
+      $("btnRestoreAutoBackup").disabled = false;
+    } else {
+      $("stAutoBackupInfo").textContent = "No automatic snapshot saved yet.";
+      $("btnRestoreAutoBackup").disabled = true;
+    }
     $("syncUrlInput").value = cfg.url || "";
     $("syncTokenInput").value = cfg.token || "";
   }
@@ -1575,9 +1530,19 @@
     $("toastUndo").addEventListener("click", async () => {
       if (ui.undoAction) { const fn = ui.undoAction; ui.undoAction = null; $("toast").classList.add("hidden"); await fn(); }
     });
+    $("confirmInput").addEventListener("input", (e) => {
+      if (!ui.confirmExpect) return;
+      $("confirmOkBtn").disabled = e.target.value.trim() !== ui.confirmExpect;
+    });
+    $("confirmBackupBtn").addEventListener("click", () => {
+      if (ui.confirmBackupHandler) ui.confirmBackupHandler();
+    });
     $("confirmOkBtn").addEventListener("click", async () => {
+      if (ui.confirmExpect && $("confirmInput").value.trim() !== ui.confirmExpect) return;
       const fn = ui.confirmHandler;
       ui.confirmHandler = null;
+      ui.confirmExpect = "";
+      ui.confirmBackupHandler = null;
       $("confirmModal").classList.add("hidden");
       if (fn) await fn();
     });
@@ -1621,8 +1586,9 @@
       syncFilterUI(); switchTab("companies");
     }));
 
-    // Companies filters
-    $("searchInput").addEventListener("input", (e) => { ui.search = e.target.value; renderCompanies(); });
+    // Companies filters (debounced search reduces redundant DOM re-renders on mobile)
+    const debouncedCompanySearch = debounce((val) => { ui.search = val; renderCompanies(); }, 120);
+    $("searchInput").addEventListener("input", (e) => debouncedCompanySearch(e.target.value));
     $("clearSearch").addEventListener("click", () => { ui.search = ""; $("searchInput").value = ""; renderCompanies(); });
     $("toggleFiltersMobile").addEventListener("click", () => $("secondaryFilters").classList.toggle("hidden"));
     $("btnShowArchived").addEventListener("click", () => { ui.showArchived = !ui.showArchived; ui.selectedIds.clear(); renderCompanies(); });
@@ -1645,18 +1611,28 @@
     $("bulkClear").addEventListener("click", () => { ui.selectedIds.clear(); renderCompanies(); });
     $("bulkMarkWa").addEventListener("click", async () => {
       const ids = [...ui.selectedIds];
-      const now = new Date().toISOString();
+      const undoItems = [];
       for (const id of ids) {
         const c = findCompany(id);
         if (!c || c.waSent) continue;
         const b = Object.assign({}, c);
-        c.waSent = true; c.waSentAt = now;
-        if (c.stage === "Not Contacted") c.stage = "Message Sent";
-        if (!c.followUpDate) c.followUpDate = U.todayISO(3);
+        const res = A.applyActionToggle(c, "waSent", true);
+        if (!res.changed) continue;
         await saveRecord("companies", c, b);
         await addLog(c.id, "Bulk marked WhatsApp sent", "wa");
+        undoItems.push({ before: b, after: Object.assign({}, c) });
       }
-      ui.selectedIds.clear(); renderAll(); showToast(`Marked ${ids.length} WA Sent`);
+      ui.selectedIds.clear();
+      renderAll();
+      if (!undoItems.length) { showToast("Selected companies are already marked WA Sent"); return; }
+      showToast(`Marked ${undoItems.length} WA Sent`, async () => {
+        for (const item of undoItems) {
+          await saveRecord("companies", item.before, item.after, true);
+          await addLog(item.before.id, "Undid: Bulk marked WhatsApp sent", "info");
+        }
+        renderAll();
+        showToast("Undone");
+      });
     });
     $("bulkFollowUp3").addEventListener("click", async () => {
       const d = U.todayISO(3);
@@ -1666,22 +1642,39 @@
         const b = Object.assign({}, c);
         c.followUpDate = d;
         await saveRecord("companies", c, b);
+        await addLog(c.id, `Bulk follow-up set for ${U.fmtShortDate(d)}`, "info");
       }
       ui.selectedIds.clear(); renderAll(); showToast("Follow-up set (+3d)");
     });
     $("bulkPrioritySelect").addEventListener("change", async (e) => {
       if (!e.target.value) return;
+      const p = e.target.value;
       for (const id of ui.selectedIds) {
         const c = findCompany(id); if (!c) continue;
-        const b = Object.assign({}, c); c.priority = e.target.value; await saveRecord("companies", c, b);
+        const b = Object.assign({}, c); c.priority = p; await saveRecord("companies", c, b);
       }
       e.target.value = ""; ui.selectedIds.clear(); renderAll(); showToast("Priority updated");
     });
     $("bulkStageSelect").addEventListener("change", async (e) => {
       if (!e.target.value) return;
       const st = e.target.value;
-      for (const id of ui.selectedIds) await setCompanyStage(id, st);
-      e.target.value = ""; ui.selectedIds.clear(); renderAll();
+      const undoItems = [];
+      for (const id of ui.selectedIds) {
+        const changed = await setCompanyStage(id, st, true);
+        if (changed) undoItems.push(changed);
+      }
+      e.target.value = "";
+      ui.selectedIds.clear();
+      renderAll();
+      if (!undoItems.length) { showToast(`No stage changes needed`); return; }
+      showToast(`Moved ${undoItems.length} to ${st}`, async () => {
+        for (const item of undoItems) {
+          await saveRecord("companies", item.before, item.after, true);
+          await addLog(item.before.id, `Undid: ${item.logText}`, "info");
+        }
+        renderAll();
+        showToast("Undone");
+      });
     });
     $("bulkArchive").addEventListener("click", async () => {
       const next = !ui.showArchived;
@@ -1694,10 +1687,12 @@
     $("bulkExportCsv").addEventListener("click", () => exportCompaniesCsv(new Set(ui.selectedIds)));
 
     // Contacts & Applications tabs
-    $("contactSearchInput").addEventListener("input", (e) => { ui.contactSearch = e.target.value; renderGlobalContacts(); });
+    const debouncedContactSearch = debounce((val) => { ui.contactSearch = val; renderGlobalContacts(); }, 120);
+    const debouncedAppSearch = debounce((val) => { ui.appSearch = val; renderGlobalApps(); }, 120);
+    $("contactSearchInput").addEventListener("input", (e) => debouncedContactSearch(e.target.value));
     $("btnContactsArchived").addEventListener("click", () => { ui.contactsArchived = !ui.contactsArchived; renderGlobalContacts(); });
     $("btnAddGlobalContact").addEventListener("click", () => openContactModal(null, null));
-    $("appSearchInput").addEventListener("input", (e) => { ui.appSearch = e.target.value; renderGlobalApps(); });
+    $("appSearchInput").addEventListener("input", (e) => debouncedAppSearch(e.target.value));
     $("appStatusFilter").addEventListener("change", (e) => { ui.appStatus = e.target.value; renderGlobalApps(); });
     $("btnAppsArchived").addEventListener("click", () => { ui.appsArchived = !ui.appsArchived; renderGlobalApps(); });
     $("btnAddGlobalApp").addEventListener("click", () => openAppModal(null, null));
@@ -1786,23 +1781,39 @@
     $("dCopyEmail").addEventListener("click", () => { const c = findCompany(ui.activeCompanyId); c && c.email && U.copyText(c.email, () => showToast("Email copied")); });
     $("dCopyWaText").addEventListener("click", () => U.copyText($("dWaText").value, () => showToast("Copied")));
     $("dCopyEmailBody").addEventListener("click", () => U.copyText($("dEmailBody").value, () => showToast("Copied")));
-    const openWa = async (markSent) => {
+    const openWa = () => {
       const c = findCompany(ui.activeCompanyId); if (!c) return;
       const num = c.waNumberUsed || U.extractMobileNumbers(c.phone, c.waNumber)[0];
-      if (!num) return;
+      if (!num) { showToast("No valid WhatsApp mobile number found"); return; }
       window.open(`https://wa.me/${num}?text=${encodeURIComponent($("dWaText").value)}`, "_blank", "noopener,noreferrer");
-      if (markSent && !c.waSent) await toggleCompanyAction(c.id, "waSent");
+      if (!c.waSent) {
+        $("waConfirmBar").classList.remove("hidden");
+        showToast("WhatsApp opened — confirm once sent");
+      }
     };
-    $("dOpenWaOnly").addEventListener("click", () => openWa(false));
-    $("dSendAndMark").addEventListener("click", () => openWa(true));
-    const openMail = async (markSent) => {
+    $("dOpenWaOnly").addEventListener("click", openWa);
+    $("btnCancelWaSent").addEventListener("click", () => $("waConfirmBar").classList.add("hidden"));
+    $("btnConfirmWaSent").addEventListener("click", async () => {
+      $("waConfirmBar").classList.add("hidden");
+      if (ui.activeCompanyId) await toggleCompanyAction(ui.activeCompanyId, "waSent", true);
+    });
+
+    const openMail = () => {
       const c = findCompany(ui.activeCompanyId); if (!c || !c.email) return;
       const href = U.safeMailto(c.email, $("dEmailSubject").value, $("dEmailBody").value);
-      if (href) window.location.href = href;
-      if (markSent && !c.emailSent) await toggleCompanyAction(c.id, "emailSent");
+      if (!href) { showToast("Invalid email address"); return; }
+      window.location.href = href;
+      if (!c.emailSent) {
+        $("mailConfirmBar").classList.remove("hidden");
+        showToast("Email draft opened — confirm once sent");
+      }
     };
-    $("dOpenMailOnly").addEventListener("click", () => openMail(false));
-    $("dMailAndMark").addEventListener("click", () => openMail(true));
+    $("dOpenMailOnly").addEventListener("click", openMail);
+    $("btnCancelMailSent").addEventListener("click", () => $("mailConfirmBar").classList.add("hidden"));
+    $("btnConfirmMailSent").addEventListener("click", async () => {
+      $("mailConfirmBar").classList.add("hidden");
+      if (ui.activeCompanyId) await toggleCompanyAction(ui.activeCompanyId, "emailSent", true);
+    });
 
     $("dStage").addEventListener("change", (e) => ui.activeCompanyId && setCompanyStage(ui.activeCompanyId, e.target.value));
     [["dPriority", "priority"], ["dReplyOutcome", "replyOutcome"], ["dResumeVersion", "resumeVersion"], ["dFollowUp", "followUpDate"], ["dReplySnippet", "replySnippet"], ["dNotes", "notes"]].forEach(([elId, key]) => {
@@ -1987,7 +1998,7 @@
     $("btnExportCompaniesCsv").addEventListener("click", () => exportCompaniesCsv(null));
     $("btnExportContactsCsv").addEventListener("click", exportContactsCsv);
     $("btnExportAppsCsv").addEventListener("click", exportAppsCsv);
-    $("btnExportJson").addEventListener("click", () => {
+    const exportJsonBackup = () => {
       const payload = {
         schemaVersion: 3,
         exportedAt: new Date().toISOString(),
@@ -2001,38 +2012,64 @@
       };
       downloadFile(JSON.stringify(payload, null, 2), `job_crm_backup_${U.todayISO()}.json`, "application/json");
       showToast("JSON backup downloaded");
-    });
+    };
+    $("btnExportJson").addEventListener("click", exportJsonBackup);
     $("inputImportJson").addEventListener("change", (e) => {
       const f = e.target.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = async () => {
         const check = U.validateBackupJSON(String(r.result || ""));
         if (!check.ok) { showToast("Import blocked: " + check.error); return; }
+        if (DB.saveAutoBackup) await DB.saveAutoBackup("pre-import");
         const cols = check.format === "v3" ? check.collections : DB.convertLegacyPayload(check.legacy, DB.buildSeedCompanies());
         for (const k of ["companies", "contacts", "applications", "logs", "settings"]) {
           if (cols[k] && cols[k].length) await DB.putMany(k, cols[k]);
         }
         await reloadFromDB();
+        await refreshSyncModalStats();
         $("syncModal").classList.add("hidden");
-        showToast(`Backup imported (${check.format})!`);
+        showToast(`Backup imported (${check.format})! Auto-backup saved.`);
       };
       r.readAsText(f);
       e.target.value = "";
     });
+    $("btnRestoreAutoBackup").addEventListener("click", () => {
+      openConfirm(
+        "Restore automatic backup?",
+        "Replaces current local records with your last automatic snapshot saved before migration, import, or reset.",
+        "Restore",
+        async () => {
+          const res = await DB.restoreAutoBackup();
+          if (!res.ok) { showToast(res.error || "No backup found"); return; }
+          await reloadFromDB();
+          await refreshSyncModalStats();
+          showToast(`Restored auto-backup (${res.reason})`);
+        }
+      );
+    });
     $("btnSample").addEventListener("click", loadSampleCRM);
     $("btnResetAll").addEventListener("click", () => {
-      openConfirm("Reset tracking data?", "Restores the clean 110 seed companies and clears contacts, applications, and logs from this device.", "Reset", async () => {
-        await DB.clearStore("companies");
-        await DB.clearStore("contacts");
-        await DB.clearStore("applications");
-        await DB.clearStore("logs");
-        await DB.clearStore("queue");
-        await DB.putMany("companies", DB.buildSeedCompanies());
-        await DB.setMeta("syncConflicts", []);
-        $("syncModal").classList.add("hidden");
-        await reloadFromDB();
-        showToast("Reset to clean 110 companies");
-      });
+      openConfirm(
+        "Reset tracking data?",
+        "This clears contacts, applications, logs, and pending sync queue on this device and restores the clean 110 seed companies. Your sender profile and templates are preserved, and an automatic snapshot will be saved first.",
+        "Reset Data",
+        async () => {
+          if (DB.saveAutoBackup) await DB.saveAutoBackup("pre-reset");
+          await DB.clearStore("companies");
+          await DB.clearStore("contacts");
+          await DB.clearStore("applications");
+          await DB.clearStore("logs");
+          await DB.clearStore("queue");
+          await DB.putMany("companies", DB.buildSeedCompanies());
+          await DB.setMeta("syncConflicts", []);
+          await DB.setMeta("syncLastError", "");
+          $("syncModal").classList.add("hidden");
+          await reloadFromDB();
+          await refreshSyncModalStats();
+          showToast("Reset complete — auto-backup saved if you need to undo");
+        },
+        { requireText: "RESET", onBackup: exportJsonBackup, backupLabel: "Download Backup First" }
+      );
     });
 
     // Templates & Profile Modal
@@ -2136,6 +2173,13 @@
       };
       dot.style.background = colorMap[st.state] || colorMap.idle;
       txt.textContent = st.detail || st.state;
+      const errRow = $("stLastErrorRow");
+      const errEl = $("stLastError");
+      if (errRow && errEl) {
+        const msg = st.lastError || "";
+        errRow.classList.toggle("hidden", !msg);
+        errEl.textContent = msg;
+      }
       renderConflictBanner();
     });
     SYNC.onRemoteUpdate(async () => { await reloadFromDB(); });

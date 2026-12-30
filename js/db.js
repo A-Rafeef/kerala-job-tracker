@@ -378,6 +378,15 @@
         try {
           const parsed = JSON.parse(legacyRaw);
           if (parsed && typeof parsed === "object") {
+            // Preserve automatic pre-migration backup before upgrading schema
+            await setMeta("lastAutoBackup", {
+              reason: "pre-migration",
+              createdAt: new Date().toISOString(),
+              format: "legacy",
+              legacy: parsed
+            });
+            try { localStorage.setItem("kerala_job_crm_pre_migration_backup", legacyRaw); } catch (e) {}
+
             const migrated = convertLegacyPayload(parsed, seed);
             await putMany("companies", migrated.companies);
             if (migrated.logs.length) await putMany("logs", migrated.logs);
@@ -423,6 +432,43 @@
     }
   }
 
+  async function saveAutoBackup(reason) {
+    const [companies, contacts, applications, logs, settings] = await Promise.all([
+      getAll("companies"),
+      getAll("contacts"),
+      getAll("applications"),
+      getAll("logs"),
+      getAll("settings")
+    ]);
+    const snap = {
+      reason: String(reason || "manual"),
+      createdAt: new Date().toISOString(),
+      schemaVersion: 3,
+      collections: { companies, contacts, applications, logs, settings }
+    };
+    await setMeta("lastAutoBackup", snap);
+    return snap;
+  }
+
+  async function getAutoBackup() {
+    return getMeta("lastAutoBackup", null);
+  }
+
+  async function restoreAutoBackup() {
+    const snap = await getAutoBackup();
+    if (!snap) return { ok: false, error: "No automatic backup available yet." };
+    const cols = snap.format === "legacy"
+      ? convertLegacyPayload(snap.legacy, buildSeedCompanies())
+      : (snap.collections || {});
+    for (const k of ["companies", "contacts", "applications", "logs", "settings"]) {
+      if (Array.isArray(cols[k])) {
+        await clearStore(k);
+        if (cols[k].length) await putMany(k, cols[k]);
+      }
+    }
+    return { ok: true, reason: snap.reason, createdAt: snap.createdAt };
+  }
+
   async function isUsingFallback() {
     await openDB();
     return useFallback;
@@ -441,6 +487,9 @@
     buildSeedCompanies,
     convertLegacyPayload,
     initAndMigrate,
+    saveAutoBackup,
+    getAutoBackup,
+    restoreAutoBackup,
     isUsingFallback
   };
 })(window);

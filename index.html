@@ -504,8 +504,14 @@
               <div class="row-between">
                 <button id="dCopyWaText" class="btn btn-sm">Copy</button>
                 <div class="row">
-                  <button id="dOpenWaOnly" class="btn btn-sm">Open WA</button>
-                  <button id="dSendAndMark" class="btn btn-primary btn-sm">Open WA &amp; Mark Sent</button>
+                  <button id="dOpenWaOnly" class="btn btn-primary btn-sm">Open WhatsApp</button>
+                </div>
+              </div>
+              <div id="waConfirmBar" class="alert-box alert-info hidden row-between" style="flex-wrap:wrap; gap:8px;">
+                <span>Did you send this WhatsApp message?</span>
+                <div class="row">
+                  <button id="btnCancelWaSent" type="button" class="btn btn-sm">Not Yet</button>
+                  <button id="btnConfirmWaSent" type="button" class="btn btn-primary btn-sm">Yes, Mark Sent</button>
                 </div>
               </div>
             </div>
@@ -515,8 +521,14 @@
               <div class="row-between">
                 <button id="dCopyEmailBody" class="btn btn-sm">Copy Body</button>
                 <div class="row">
-                  <button id="dOpenMailOnly" class="btn btn-sm">Open Mail</button>
-                  <button id="dMailAndMark" class="btn btn-primary btn-sm">Open Mail &amp; Mark Sent</button>
+                  <button id="dOpenMailOnly" class="btn btn-primary btn-sm">Open Email Draft</button>
+                </div>
+              </div>
+              <div id="mailConfirmBar" class="alert-box alert-info hidden row-between" style="flex-wrap:wrap; gap:8px;">
+                <span>Did you send this email?</span>
+                <div class="row">
+                  <button id="btnCancelMailSent" type="button" class="btn btn-sm">Not Yet</button>
+                  <button id="btnConfirmMailSent" type="button" class="btn btn-primary btn-sm">Yes, Mark Sent</button>
                 </div>
               </div>
             </div>
@@ -838,6 +850,9 @@
           <div class="row-between"><span>Pending Offline Queue</span><strong id="stPendingCount" class="tabular">0 ops</strong></div>
           <div class="row-between"><span>Unresolved Conflicts</span><strong id="stConflictCount" class="tabular">0</strong></div>
           <div class="row-between"><span>Offline Shell Cache</span><strong id="stSwStatus">Checking...</strong></div>
+          <div id="stLastErrorRow" class="alert-box alert-err hidden" style="margin-top:4px;">
+            <strong>Last Sync Error:</strong> <span id="stLastError"></span>
+          </div>
         </div>
 
         <div class="surface-subtle p-3 stack-sm">
@@ -872,6 +887,10 @@
             <button id="btnExportAppsCsv" class="btn btn-sm">Applications CSV</button>
             <button id="btnExportJson" class="btn btn-sm">JSON Backup</button>
             <label class="btn btn-sm" style="cursor:pointer;">Import JSON<input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" /></label>
+          </div>
+          <div class="divider-top row-between" style="flex-wrap:wrap; gap:8px;">
+            <span id="stAutoBackupInfo" class="muted">No automatic snapshot saved yet.</span>
+            <button id="btnRestoreAutoBackup" class="btn btn-sm" disabled>Restore Auto-Backup</button>
           </div>
           <div class="divider-top row-between">
             <span class="muted">Need a quick preview? Load sample outreach, HR contact, and application records.</span>
@@ -925,10 +944,19 @@
     <div class="backdrop" data-close="confirmModal"></div>
     <div class="modal modal-sm">
       <div class="modal-head"><h2 id="confirmTitle" class="text-base fw-600" style="margin:0;">Confirm Action</h2></div>
-      <div id="confirmBody" class="modal-body text-sm muted"></div>
-      <div class="modal-foot">
-        <button class="btn" data-close="confirmModal">Cancel</button>
-        <button id="confirmOkBtn" class="btn btn-danger">Confirm</button>
+      <div class="modal-body stack-sm">
+        <div id="confirmBody" class="text-sm muted"></div>
+        <div id="confirmInputWrap" class="hidden stack-sm">
+          <label class="field-label" for="confirmInput">Type <code id="confirmExpectedText">RESET</code> to confirm</label>
+          <input id="confirmInput" type="text" class="field text-xs" autocomplete="off" />
+        </div>
+      </div>
+      <div class="modal-foot" style="flex-wrap:wrap; gap:8px;">
+        <button id="confirmBackupBtn" type="button" class="btn btn-sm hidden">Download Backup First</button>
+        <div class="row" style="margin-left:auto;">
+          <button class="btn" data-close="confirmModal">Cancel</button>
+          <button id="confirmOkBtn" class="btn btn-danger">Confirm</button>
+        </div>
       </div>
     </div>
   </div>
@@ -953,6 +981,7 @@
 
   <script src="/js/seed.js"></script>
   <script src="/js/utils.js"></script>
+  <script src="/js/analytics.js"></script>
   <script src="/js/db.js"></script>
   <script src="/js/sync.js"></script>
   <script src="/js/app.js"></script>
