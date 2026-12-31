@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#176b5b" />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Job CRM" />
   <title>Job Outreach &amp; Opportunity CRM</title>
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="/styles.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=7" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -31,19 +31,19 @@
                   <span id="syncText">Local only</span>
                 </button>
               </div>
-              <p class="brand-sub">Your job search workspace</p>
+
             </div>
           </div>
 
           <div class="header-actions">
-            <button id="btnCmd" class="btn toolbar-search" title="Global search (Ctrl+K)" aria-label="Global search"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><span class="search-label">Search anything</span><span class="kbd">Ctrl K</span></button>
+            <button id="btnCmd" class="btn toolbar-search" title="Global search (Ctrl+K)" aria-label="Global search"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><span class="search-label">Search</span><span class="kbd">Ctrl K</span></button>
             <button id="btnAssistant" class="btn assistant-trigger" aria-label="Job search assistant"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg><span>Assistant</span></button>
-            <button id="btnTheme" class="btn toolbar-icon" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">◐</button>
             <button id="btnAddCompany" class="btn btn-primary header-add">+ Company</button>
-            <button id="btnSync" class="btn">Sync</button>
             <div class="tools-wrap">
               <button id="btnTools" class="btn toolbar-icon" aria-label="Workspace settings" aria-expanded="false" aria-controls="toolsMenu"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button>
               <div id="toolsMenu" class="tools-menu hidden">
+                <button id="btnTheme" class="btn" title="Toggle light/dark theme">Appearance</button>
+                <button id="btnSync" class="btn">Sync &amp; backup</button>
                 <button id="btnCandidateProfile" class="btn">Candidate profile</button>
                 <button id="btnProfile" class="btn">Sender &amp; templates</button>
                 <button id="btnImportCsv" class="btn">Import companies</button>
@@ -83,16 +83,16 @@
 
       <div class="page-heading">
         <div class="page-heading-copy">
-          <p id="pageDate" class="page-date"></p>
+          <p id="pageDate" class="page-date hidden"></p>
           <h1 id="pageTitle">Companies</h1>
-          <p id="pageSubtitle">Manage prospects, contacts and job outreach in one place.</p>
+          <p id="pageSubtitle" class="hidden"></p>
         </div>
         <div class="page-actions">
-          <button id="btnOverview" class="btn" aria-expanded="true" aria-controls="overviewPanel">Hide overview</button>
+          <button id="btnOverview" class="btn" aria-expanded="false" aria-controls="overviewPanel">Overview</button>
           <button id="btnPageAction" class="btn btn-primary">+ Add company</button>
         </div>
       </div>
-      <div id="overviewPanel" class="overview-panel">
+      <div id="overviewPanel" class="overview-panel hidden">
       <!-- Daily Goal Strip -->
       <section class="surface daily-strip">
         <div class="row flex-1">
@@ -170,64 +170,57 @@
 
       <!-- TAB 1: COMPANIES -->
       <section id="view-companies" class="stack">
-        <div class="section-heading"><h2>Company directory</h2><span class="muted">Select a company to view its outreach history.</span></div>
-        <div class="surface p-3 stack">
-          <div class="row-wrap">
+        <div class="company-tools surface">
+          <div class="company-search-row">
             <div class="search-wrap">
-              <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input id="searchInput" type="text" class="field" placeholder="Search companies, locations, contacts…" aria-label="Search companies" />
+              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="searchInput" type="search" class="field" placeholder="Search companies…" aria-label="Search companies" />
               <button id="clearSearch" class="search-clear hidden" aria-label="Clear search">✕</button>
             </div>
+            <button id="toggleFiltersMobile" class="btn filter-trigger" aria-expanded="false" aria-controls="secondaryFilters"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke-linecap="round"/></svg><span id="filterButtonLabel">Filters</span></button>
+            <button id="btnSelectionMode" class="btn" aria-pressed="false" aria-label="Select companies">Select</button>
+          </div>
+          <div class="company-list-toolbar">
+            <div class="company-status-tabs" role="group" aria-label="Quick filters">
+              <button class="chip active" data-quick="">All</button>
+              <button class="chip" data-quick="awaiting">Waiting</button>
+              <button class="chip" data-quick="due">Follow-ups</button>
+              <button class="chip" data-quick="starred">Starred</button>
+            </div>
+            <button id="btnResetFilters" class="btn-link hidden">Clear filters</button>
+            <span id="resultCount" class="text-xs muted tabular">Showing 110 of 110</span>
+            <button id="btnSelectMobile" class="btn-link hidden">Select all</button>
+          </div>
+          <div id="secondaryFilters" class="stack divider-top hidden">
             <div class="row-wrap">
-              <button class="chip active" data-group="all">All</button>
+              <button class="chip active" data-group="all">Any channel</button>
               <button class="chip" data-group="wa">WA Chance</button>
               <button class="chip" data-group="nowa">No WA</button>
               <button id="btnShowArchived" class="chip" title="View archived companies">Archived</button>
             </div>
-            <button id="btnDensity" class="btn hide-mobile">Compact: Off</button>
-            <button id="btnSelectMobile" class="btn show-mobile">Select all</button>
-            <button id="btnImportCsvMobile" class="btn show-mobile">Import CSV</button>
-            <button id="toggleFiltersMobile" class="btn show-mobile" aria-expanded="false" aria-controls="secondaryFilters">Filters</button>
-          </div>
-
-          <div id="secondaryFilters" class="stack divider-top">
             <div class="grid-filters">
-              <select id="filterStage" class="field text-xs"><option value="all">All Stages</option></select>
-              <select id="filterState" class="field text-xs"><option value="all">All States</option></select>
-              <select id="filterDistrict" class="field text-xs"><option value="all">All Districts</option></select>
-              <select id="filterSector" class="field text-xs"><option value="all">All Sectors</option></select>
-              <select id="filterPriority" class="field text-xs">
-                <option value="all">All Priorities</option>
-                <option value="High">High Priority</option>
-                <option value="Medium">Medium Priority</option>
-                <option value="Low">Low Priority</option>
-              </select>
-              <select id="sortBy" class="field text-xs">
-                <option value="sl">Sort: Sl. No</option>
-                <option value="priority">Sort: Priority</option>
-                <option value="updated">Sort: Recently Updated</option>
-                <option value="followup">Sort: Follow-Up Date</option>
-                <option value="name">Sort: Name (A–Z)</option>
+              <select id="filterStage" class="field text-xs" aria-label="Stage"><option value="all">All Stages</option></select>
+              <select id="filterState" class="field text-xs" aria-label="State"><option value="all">All States</option></select>
+              <select id="filterDistrict" class="field text-xs" aria-label="District"><option value="all">All Districts</option></select>
+              <select id="filterSector" class="field text-xs" aria-label="Sector"><option value="all">All Sectors</option></select>
+              <select id="filterPriority" class="field text-xs" aria-label="Priority"><option value="all">All Priorities</option><option>High</option><option>Medium</option><option>Low</option></select>
+              <select id="sortBy" class="field text-xs" aria-label="Sort companies">
+                <option value="sl">Original order</option><option value="priority">Priority</option><option value="updated">Recently Updated</option><option value="followup">Follow-up date</option><option value="name">Name (A–Z)</option>
               </select>
             </div>
-            <div class="row-between">
-              <div class="row-wrap">
-                <button class="chip" data-quick="starred">★ Starred</button>
-                <button class="chip" data-quick="batch">Today's Batch</button>
-                <button class="chip" data-quick="official">Official WA</button>
-                <button class="chip" data-quick="hr">Has HR Email</button>
-                <button class="chip" data-quick="contacted">Contacted</button>
-                <button class="chip" data-quick="awaiting">Awaiting Reply</button>
-                <button class="chip" data-quick="stale">Stale 3+d</button>
-                <button class="chip" data-quick="replied">Replied</button>
-                <button class="chip" data-quick="due">Follow-Up Due</button>
-                <button id="chipVerify" class="chip" data-quick="verify">Needs Review</button>
-                <button id="btnResetFilters" class="btn-link hidden">Reset filters</button>
-              </div>
-              <div class="row-wrap">
-                <button id="btnSaveCompanyView" class="btn btn-sm">+ Save View</button>
-                <span id="resultCount" class="text-xs muted tabular">Showing 110 of 110</span>
-              </div>
+            <div class="row-wrap">
+              <button class="chip" data-quick="batch">Today's Batch</button>
+              <button class="chip" data-quick="official">Official WA</button>
+              <button class="chip" data-quick="hr">HR Email</button>
+              <button class="chip" data-quick="contacted">Contacted</button>
+              <button class="chip" data-quick="stale">Stale 3+d</button>
+              <button class="chip" data-quick="replied">Replied</button>
+              <button id="chipVerify" class="chip" data-quick="verify">Needs Review</button>
+            </div>
+            <div class="row-wrap">
+              <button id="btnSaveCompanyView" class="btn btn-sm">Save view</button>
+              <button id="btnDensity" class="btn btn-sm">Compact: Off</button>
+              <button id="btnImportCsvMobile" class="btn btn-sm">Import CSV</button>
             </div>
             <div id="companySavedViews" class="row-wrap hidden"></div>
           </div>
@@ -262,15 +255,12 @@
             <table id="companyTable" class="crm-table">
               <thead>
                 <tr>
-                  <th style="width:34px;"><input id="selectAllBox" type="checkbox" aria-label="Select all visible" /></th>
-                  <th style="width:30px; text-align:center;">★</th>
-                  <th style="width:42px;">#</th>
-                  <th style="min-width:240px;">Company &amp; Location</th>
-                  <th style="min-width:135px;">Channel</th>
-                  <th style="min-width:225px;">Quick Actions</th>
-                  <th style="min-width:135px;">Stage</th>
-                  <th style="min-width:100px;">Follow-Up</th>
-                  <th style="text-align:right; width:76px;">Open</th>
+                  <th class="selection-cell"><input id="selectAllBox" type="checkbox" aria-label="Select all visible" /></th>
+                  <th>Company</th>
+                  <th>Channel</th>
+                  <th>Status</th>
+                  <th>Follow-up</th>
+                  <th class="company-row-actions"><span class="sr-only">Shortlist</span></th>
                 </tr>
               </thead>
               <tbody id="companyTableBody"></tbody>
@@ -291,7 +281,7 @@
           </div>
           <div class="row-wrap">
             <button id="btnPlannerOpenProfile" class="btn btn-sm">Configure Profile &amp; Weights</button>
-            <button id="btnPlannerAddVac" class="btn btn-primary btn-sm">+ Add Vacancy</button>
+            <button id="btnPlannerAddVac" class="btn hidden contextual-action btn-primary btn-sm">+ Add Vacancy</button>
           </div>
         </div>
         <div id="plannerDisclaimer" class="alert-box alert-info text-xs">
@@ -360,9 +350,16 @@
               <input id="vacSearchInput" type="text" class="field" placeholder="Search job title, company, skills, location, qualification..." />
             </div>
             <button id="btnVacImportCsv" class="btn">Import CSV</button>
-            <button id="btnVacAdd" class="btn btn-primary">+ Vacancy</button>
+            <button id="btnVacAdd" class="btn hidden contextual-action btn-primary">+ Vacancy</button>
           </div>
-          <div class="grid-filters">
+          <div class="row-between">
+            <span id="vacResultCount" class="text-xs muted tabular">0 vacancies</span>
+            <button id="btnVacResetFilters" class="btn-link hidden">Reset filters</button>
+          </div>
+          <details class="filter-disclosure">
+            <summary>Filters and saved views</summary>
+            <div class="stack disclosure-content">
+            <div class="grid-filters">
             <select id="vacStatusFilter" class="field text-xs">
               <option value="all">All Statuses</option>
               <option value="Open">Open</option>
@@ -394,17 +391,19 @@
               <button class="chip" data-vac-quick="expiring">Expiring Soon</button>
               <button class="chip" data-vac-quick="recent">Recently Added (7d)</button>
               <button class="chip" data-vac-quick="open">Open Only</button>
-              <button id="btnVacResetFilters" class="btn-link hidden">Reset</button>
+
             </div>
             <div class="row-wrap">
               <button id="btnSaveVacView" class="btn btn-sm">+ Save View</button>
-              <span id="vacResultCount" class="text-xs muted tabular">0 vacancies</span>
+
             </div>
           </div>
+
+          </div></details>
           <div id="vacSavedViews" class="row-wrap hidden"></div>
         </div>
         <div class="alert-box alert-info text-xs">
-          No fabricated vacancies are bundled. Add real openings manually or import a CSV — vacancies with fewer than 2 core details (skills, qualification, experience, or description) show <strong>Insufficient Data</strong> instead of an unsupported score.
+          Add real openings or import a CSV. Incomplete vacancies are not scored.
         </div>
         <div id="vacList" class="grid-2"></div>
       </section>
@@ -419,7 +418,7 @@
             </div>
             <button id="btnContactsArchived" class="chip">Show Archived</button>
           </div>
-          <button id="btnAddGlobalContact" class="btn btn-primary">+ Add Contact</button>
+          <button id="btnAddGlobalContact" class="btn hidden contextual-action btn-primary">+ Add Contact</button>
         </div>
         <div id="globalContactsList" class="grid-2"></div>
       </section>
@@ -445,7 +444,7 @@
             </select>
             <button id="btnAppsArchived" class="chip">Show Archived</button>
           </div>
-          <button id="btnAddGlobalApp" class="btn btn-primary">+ New Application</button>
+          <button id="btnAddGlobalApp" class="btn hidden contextual-action btn-primary">+ New Application</button>
         </div>
         <div id="globalAppsList" class="grid-2"></div>
       </section>
@@ -692,8 +691,7 @@
             </div>
           </div>
 
-          <div class="stack-sm">
-            <div class="text-xs fw-600 muted">QUICK OUTREACH ACTIONS</div>
+          <details class="drawer-disclosure"><summary>Log outreach activity</summary>
             <div class="action-grid">
               <button class="d-toggle toggle-pill action-tile" data-act="waSent">
                 <span class="fw-600">WhatsApp Sent</span>
@@ -720,7 +718,7 @@
                 <span id="ts-interviewSet" class="text-xs muted tabular">Not yet</span>
               </button>
             </div>
-          </div>
+          </details>
 
           <!-- Outreach Composer -->
           <div id="dComposerBox" class="surface-subtle p-3 stack-sm">
@@ -777,6 +775,20 @@
             <div><label class="field-label" for="dPriority">Priority</label>
               <select id="dPriority" class="field text-xs"><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select>
             </div>
+            <div class="span-2">
+              <label class="field-label" for="dFollowUp">Next Follow-Up Date</label>
+              <div class="row-wrap">
+                <input id="dFollowUp" type="date" class="field text-xs flex-1" style="min-width:140px;" />
+                <button class="btn btn-sm" data-fu-days="2">+2d</button>
+                <button class="btn btn-sm" data-fu-days="4">+4d</button>
+                <button class="btn btn-sm" data-fu-days="7">+7d</button>
+                <button class="btn btn-ghost btn-sm" data-fu-days="clear">Clear</button>
+              </div>
+            </div>
+          </div>
+          <details class="drawer-disclosure">
+            <summary>Reply details and notes</summary>
+            <div class="grid-2 disclosure-content">
             <div><label class="field-label" for="dReplyOutcome">Reply Outcome</label>
               <select id="dReplyOutcome" class="field text-xs">
                 <option value="">— Not set —</option>
@@ -792,19 +804,9 @@
               <input id="dResumeVersion" list="resumeOptions" type="text" class="field text-xs" placeholder="e.g. Resume_DA_v2.pdf" />
               <datalist id="resumeOptions"><option value="Resume_DA_v2.pdf"></option><option value="Resume_BA_v1.pdf"></option><option value="Resume_General_v1.pdf"></option></datalist>
             </div>
-            <div class="span-2">
-              <label class="field-label" for="dFollowUp">Next Follow-Up Date</label>
-              <div class="row-wrap">
-                <input id="dFollowUp" type="date" class="field text-xs flex-1" style="min-width:140px;" />
-                <button class="btn btn-sm" data-fu-days="2">+2d</button>
-                <button class="btn btn-sm" data-fu-days="4">+4d</button>
-                <button class="btn btn-sm" data-fu-days="7">+7d</button>
-                <button class="btn btn-ghost btn-sm" data-fu-days="clear">Clear</button>
-              </div>
-            </div>
             <div class="span-2"><label class="field-label" for="dReplySnippet">Saved Reply Quote (What HR Replied)</label><textarea id="dReplySnippet" rows="2" class="field text-xs" placeholder="Paste key reply from WhatsApp or email..."></textarea></div>
             <div class="span-2"><label class="field-label" for="dNotes">Company Notes</label><textarea id="dNotes" rows="2" class="field text-xs" placeholder="Notes, referrals, hiring patterns..."></textarea></div>
-          </div>
+          </div></details>
 
           <div class="divider-top row-between">
             <button id="dArchiveBtn" class="btn btn-sm">Archive Company</button>
@@ -1411,14 +1413,14 @@
     <button id="toastUndo" class="btn-link hidden fw-600">Undo</button>
   </div>
 
-  <script src="/js/seed.js?v=6"></script>
-  <script src="/js/utils.js?v=6"></script>
-  <script src="/js/matching.js?v=6"></script>
-  <script src="/js/analytics.js?v=6"></script>
-  <script src="/js/db.js?v=6"></script>
-  <script src="/js/sync.js?v=6"></script>
-  <script src="/js/intelligence-ui.js?v=6"></script>
-  <script src="/js/workspace.js?v=6"></script>
-  <script src="/js/app.js?v=6"></script>
+  <script src="/js/seed.js?v=7"></script>
+  <script src="/js/utils.js?v=7"></script>
+  <script src="/js/matching.js?v=7"></script>
+  <script src="/js/analytics.js?v=7"></script>
+  <script src="/js/db.js?v=7"></script>
+  <script src="/js/sync.js?v=7"></script>
+  <script src="/js/intelligence-ui.js?v=7"></script>
+  <script src="/js/workspace.js?v=7"></script>
+  <script src="/js/app.js?v=7"></script>
 </body>
 </html>

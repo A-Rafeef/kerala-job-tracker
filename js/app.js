@@ -122,6 +122,7 @@
     editingCompanyId: null,
     editingContactId: null,
     editingAppId: null,
+    selectionMode: false,
     selectedIds: new Set(),
     undoAction: null,
     csvPreviewRows: [],
@@ -457,7 +458,12 @@
     $("bulkCount").textContent = `${n} selected`;
     $("bulkArchive").textContent = ui.showArchived ? "Restore" : "Archive";
     $("selectAllBox").checked = visibleList.length > 0 && visibleList.every((c) => ui.selectedIds.has(c.id));
-    $("btnSelectMobile").textContent = $("selectAllBox").checked ? "Clear selection" : "Select all";
+    $("btnSelectMobile").textContent = $("selectAllBox").checked ? "Deselect all" : "Select all";
+    const selection = ui.selectionMode || n > 0;
+    $("view-companies").classList.toggle("selection-mode", selection);
+    $("btnSelectionMode").setAttribute("aria-pressed", String(selection));
+    $("btnSelectionMode").textContent = selection ? "Done" : "Select";
+    $("btnSelectMobile").classList.toggle("hidden", !selection);
   }
 
   function renderCompanies() {
@@ -465,7 +471,15 @@
     const total = activeCompanies(ui.showArchived).length;
     $("resultCount").textContent = `Showing ${list.length} of ${total}${ui.showArchived ? " (archived)" : ""}`;
     $("clearSearch").classList.toggle("hidden", !ui.search);
-    const hasFilters = ui.search || ui.group !== "all" || ui.stage !== "all" || ui.stateFilter !== "all" || ui.district !== "all" || ui.sector !== "all" || ui.priority !== "all" || ui.quick;
+    const advancedCount = [ui.group !== "all", ui.stage !== "all", ui.stateFilter !== "all", ui.district !== "all", ui.sector !== "all", ui.priority !== "all", ui.showArchived, ui.sort !== "sl", !!ui.quick && !["awaiting","due","starred"].includes(ui.quick)].filter(Boolean).length;
+    const hasFilters = !!ui.search || advancedCount > 0 || !!ui.quick;
+    $("filterButtonLabel").textContent = advancedCount ? `Filters (${advancedCount})` : "Filters";
+    $("toggleFiltersMobile").classList.toggle("is-filtered", advancedCount > 0);
+    document.querySelectorAll("[data-quick]").forEach(b => {
+      const active = b.dataset.quick === ui.quick;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
     $("btnResetFilters").classList.toggle("hidden", !hasFilters);
     $("btnShowArchived").classList.toggle("active", ui.showArchived);
     $("companyTable").classList.toggle("compact", ui.compact);
@@ -482,92 +496,57 @@
     }
     $("emptyTableState").classList.add("hidden");
 
-    const stageOpts = (cur) => STAGES.map((s) => `<option value="${U.esc(s.id)}" ${s.id === cur ? "selected" : ""}>${U.esc(s.short)}</option>`).join("");
-
-    tbody.innerHTML = list.map((c) => {
-      const ctCount = activeContacts(false, c.id).length;
-      const apCount = activeApps(false, c.id).length;
-      const due = isFollowUpDue(c);
-      const stale = isStale(c);
-      const num = c.waNumberUsed || c.waNumber;
+    const stageOpts = (cur) => STAGES.map((st) => `<option value="${U.esc(st.id)}" ${st.id === cur ? "selected" : ""}>${U.esc(st.short)}</option>`).join("");
+    function companyMeta(c) {
       const loc = [c.city || c.district, c.state && c.state !== "Kerala" ? c.state : "", c.country && c.country !== "India" ? c.country : ""].filter(Boolean).join(", ");
-      return `
-        <tr>
-          <td><input type="checkbox" class="row-select" data-id="${U.esc(c.id)}" ${ui.selectedIds.has(c.id) ? "checked" : ""} /></td>
-          <td style="text-align:center;"><button class="star-btn ${c.starred ? "starred" : ""}" data-star="${U.esc(c.id)}" title="Star">${c.starred ? "★" : "☆"}</button></td>
-          <td class="text-xs muted tabular">${U.esc(c.sl || "—")}</td>
-          <td>
-            <button class="open-detail" data-id="${U.esc(c.id)}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;width:100%;">
-              <div class="fw-600 text-sm">${U.esc(c.name)}${needsVerify(c) ? ` <span class="dot dot-sm" style="background:var(--warning);" title="Needs verification"></span>` : ""}</div>
-              <div class="text-xs muted truncate" style="max-width:290px;">${U.esc(loc || c.district)} · ${U.esc(c.sector || c.industry || "Other")}</div>
-              <div class="row-wrap mt-1">
-                ${c.isHrEmail ? `<span class="badge badge-primary">HR Email</span>` : ""}
-                ${ctCount ? `<span class="badge badge-link">${ctCount} HR</span>` : ""}
-                ${apCount ? `<span class="badge badge-accent">${apCount} App${apCount > 1 ? "s" : ""}</span>` : ""}
-                ${stale ? `<span class="badge badge-error">Stale ${U.daysSince(c.waSentAt || c.emailSentAt)}d</span>` : ""}
-                ${c.archived ? `<span class="badge badge-warning">Archived</span>` : ""}
-              </div>
-            </button>
-          </td>
-          <td>
-            ${channelBadgeHtml(c)}
-            <div class="text-xs muted mt-1 tabular truncate" style="max-width:140px;">${U.esc(num ? U.formatPhoneDisplay(num) : (c.phone || "—"))}</div>
-          </td>
-          <td>
-            <div class="row-wrap">
-              <button class="quick-act toggle-pill ${c.waSent ? "on-wa" : ""}" data-id="${U.esc(c.id)}" data-act="waSent">${c.waSent ? "✓ WA" : "WA"}</button>
-              <button class="quick-act toggle-pill ${c.waReplied ? "on-reply" : ""}" data-id="${U.esc(c.id)}" data-act="waReplied">${c.waReplied ? "✓ Reply" : "Reply"}</button>
-              <button class="quick-act toggle-pill ${c.emailSent ? "on-mail" : ""}" data-id="${U.esc(c.id)}" data-act="emailSent">${c.emailSent ? "✓ Mail" : "Mail"}</button>
-              <button class="quick-act toggle-pill ${c.cvSent ? "on-cv" : ""}" data-id="${U.esc(c.id)}" data-act="cvSent">${c.cvSent ? "✓ CV" : "CV"}</button>
-              <button class="quick-act toggle-pill ${c.called ? "on-call" : ""}" data-id="${U.esc(c.id)}" data-act="called">${c.called ? "✓ Call" : "Call"}</button>
-            </div>
-            <div class="text-xs muted mt-1 tabular">${c.updatedAt ? `Updated ${U.esc(U.fmtTime(c.updatedAt))}` : "No actions yet"}</div>
-          </td>
-          <td><select class="stage-select field text-xs" data-id="${U.esc(c.id)}" style="padding:4px 6px;">${stageOpts(c.stage)}</select></td>
-          <td class="text-xs tabular">${c.followUpDate ? `<span class="badge ${due ? "badge-error" : ""}">${due ? "Due · " : ""}${U.esc(U.fmtShortDate(c.followUpDate))}</span>` : `<span class="muted">—</span>`}</td>
-          <td style="text-align:right;"><button class="btn btn-sm open-detail" data-id="${U.esc(c.id)}">Open</button></td>
-        </tr>
-      `;
+      return [loc || c.district, c.sector || c.industry].filter(Boolean).join(" · ");
+    }
+    function initials(name) {
+      const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+      return words.slice(0,2).map(w => Array.from(w)[0] || "").join("").toUpperCase() || "C";
+    }
+    function companyIdentity(c, mobile = false) {
+      const ct = activeContacts(false, c.id).length;
+      const ap = activeApps(false, c.id).length;
+      const channel = c.waStatus === "Official WhatsApp" ? "Official WA" : c.group === "wa" ? "WA chance" : "No WA";
+      const info = [mobile ? channel : "", c.archived ? "Archived" : "", c.isHrEmail ? "HR email" : "", ct ? `${ct} contact${ct === 1 ? "" : "s"}` : "", ap ? `${ap} app${ap === 1 ? "" : "s"}` : "", needsVerify(c) ? "Needs verification" : "", isStale(c) ? "Reply overdue" : ""].filter(Boolean).join(" · ");
+      return `<span class="company-initial" aria-hidden="true">${U.esc(initials(c.name))}</span>
+        <span class="company-identity-text">
+          <strong class="company-name">${U.esc(c.name)}</strong>
+          <span class="company-meta">${U.esc(companyMeta(c))}</span>
+          ${info ? `<span class="company-info">${U.esc(info)}</span>` : ""}
+          ${mobile ? `<span class="mobile-company-status"><span class="${stageMeta(c.stage).badge}">${U.esc(stageMeta(c.stage).short)}</span>${c.followUpDate?followUp(c):""}</span>` : ""}
+        </span>`;
+    }
+    function followUp(c) {
+      if (!c.followUpDate) return '<span class="company-no-date">—</span>';
+      return `<span class="company-followup ${isFollowUpDue(c)?"is-due":""}">${isFollowUpDue(c)?"Due · ":""}${U.esc(U.fmtShortDate(c.followUpDate))}</span>`;
+    }
+    function selectBox(c) {
+      return `<input type="checkbox" class="row-select" data-id="${U.esc(c.id)}" aria-label="Select ${U.esc(c.name)}" ${ui.selectedIds.has(c.id) ? "checked" : ""} />`;
+    }
+    function star(c) {
+      return `<button class="star-btn ${c.starred?"starred":""}" data-star="${U.esc(c.id)}" aria-label="${c.starred?"Remove":"Add"} shortlist: ${U.esc(c.name)}" aria-pressed="${!!c.starred}">${c.starred?"★":"☆"}</button>`;
+    }
+    tbody.innerHTML = list.map(c => {
+      const num = c.waNumberUsed || c.waNumber;
+      return `<tr class="company-row">
+        <td class="selection-cell">${selectBox(c)}</td>
+        <td><button class="company-identity open-detail" data-id="${U.esc(c.id)}">${companyIdentity(c)}</button></td>
+        <td><div class="company-channel">${channelBadgeHtml(c)}${num || c.phone ? `<span class="company-meta">${U.esc(num ? U.formatPhoneDisplay(num) : c.phone)}</span>` : ""}</div></td>
+        <td><select class="stage-select field company-stage" aria-label="Stage for ${U.esc(c.name)}" data-id="${U.esc(c.id)}">${stageOpts(c.stage)}</select></td>
+        <td>${followUp(c)}</td>
+        <td><div class="company-actions">${star(c)}</div></td>
+      </tr>`;
     }).join("");
-
-    cards.innerHTML = list.map((c) => {
-      const ctCount = activeContacts(false, c.id).length;
-      const apCount = activeApps(false, c.id).length;
-      const due = isFollowUpDue(c);
-      const sm = stageMeta(c.stage);
-      const loc = [c.city || c.district, c.state && c.state !== "Kerala" ? c.state : ""].filter(Boolean).join(", ");
-      return `
-        <div class="surface list-card">
-          <div class="row-between" style="align-items:flex-start;">
-            <div class="row flex-1" style="align-items:flex-start;">
-              <div class="stack-sm"><button class="star-btn ${c.starred ? "starred" : ""}" data-star="${U.esc(c.id)}" aria-label="Toggle shortlist">${c.starred ? "★" : "☆"}</button><input type="checkbox" class="row-select" data-id="${U.esc(c.id)}" aria-label="Select ${U.esc(c.name)}" ${ui.selectedIds.has(c.id) ? "checked" : ""}></div>
-              <button class="open-detail flex-1" data-id="${U.esc(c.id)}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;">
-                <div class="row-wrap mb-1">
-                  <span class="text-xs muted tabular">#${U.esc(c.sl || "—")}</span>
-                  ${channelBadgeHtml(c)}
-                  ${ctCount ? `<span class="badge badge-link">${ctCount} HR</span>` : ""}
-                  ${apCount ? `<span class="badge badge-accent">${apCount} App</span>` : ""}
-                  ${isStale(c) ? `<span class="badge badge-error">Stale 3+d</span>` : ""}
-                </div>
-                <div class="fw-600 text-sm">${U.esc(c.name)}</div>
-                <div class="text-xs muted">${U.esc(loc)} · ${U.esc(c.sector || "")}</div>
-              </button>
-            </div>
-            <span class="${sm.badge}">${U.esc(sm.short)}</span>
-          </div>
-          <div class="row-wrap">
-            <button class="quick-act toggle-pill ${c.waSent ? "on-wa" : ""}" data-id="${U.esc(c.id)}" data-act="waSent">${c.waSent ? "✓ WA" : "WA"}</button>
-            <button class="quick-act toggle-pill ${c.waReplied ? "on-reply" : ""}" data-id="${U.esc(c.id)}" data-act="waReplied">${c.waReplied ? "✓ Reply" : "Reply"}</button>
-            <button class="quick-act toggle-pill ${c.emailSent ? "on-mail" : ""}" data-id="${U.esc(c.id)}" data-act="emailSent">${c.emailSent ? "✓ Mail" : "Mail"}</button>
-            <button class="quick-act toggle-pill ${c.cvSent ? "on-cv" : ""}" data-id="${U.esc(c.id)}" data-act="cvSent">${c.cvSent ? "✓ CV" : "CV"}</button>
-            <button class="quick-act toggle-pill ${c.called ? "on-call" : ""}" data-id="${U.esc(c.id)}" data-act="called">${c.called ? "✓ Call" : "Call"}</button>
-          </div>
-          <div class="divider-top row-between text-xs">
-            <span class="tabular ${due ? "" : "muted"}" style="${due ? "color:var(--error);font-weight:600;" : ""}">${c.followUpDate ? `Follow-up: ${U.esc(U.fmtShortDate(c.followUpDate))}` : U.esc(c.country || "India")}</span>
-            <button class="btn btn-primary btn-sm open-detail" data-id="${U.esc(c.id)}">Open CRM</button>
-          </div>
-        </div>
-      `;
+    cards.innerHTML = list.map(c => {
+      return `<article class="simple-company-row">
+        <div class="selection-cell">${selectBox(c)}</div>
+        <button class="company-identity open-detail" data-id="${U.esc(c.id)}">
+          ${companyIdentity(c, true)}<span class="company-chevron" aria-hidden="true">›</span>
+        </button>
+        <div class="company-actions">${star(c)}</div>
+      </article>`;
     }).join("");
   }
 
@@ -943,10 +922,11 @@
     $("pageDate").textContent = new Intl.DateTimeFormat("en-IN", { weekday:"long", month:"long", day:"numeric" }).format(new Date());
     $("btnPageAction").textContent = meta[2];
     const hasOverview = ["companies", "planner", "insights"].includes(ui.tab);
-    const open = ui.overviewOpen === null ? !window.matchMedia("(max-width:639px)").matches || ui.tab === "planner" : ui.overviewOpen;
+    const open = ui.overviewOpen === null ? ui.tab === "planner" : ui.overviewOpen;
     $("btnOverview").classList.toggle("hidden", !hasOverview);
     $("overviewPanel").classList.toggle("hidden", !hasOverview || !open);
-    $("btnOverview").textContent = open ? "Hide overview" : "Show overview";
+    $("btnOverview").textContent = open ? "Hide overview" : "Overview";
+    $("pageDate").classList.toggle("hidden", ui.tab !== "planner");
     $("btnOverview").setAttribute("aria-expanded", String(open));
     document.querySelectorAll("header .tab-btn[data-tab]").forEach(b => {
       if (b.dataset.tab === ui.tab) b.setAttribute("aria-current", "page");
@@ -958,6 +938,7 @@
     if (!PAGE_META[tab]) return;
     const changed = ui.tab !== tab;
     ui.tab = tab;
+    if (changed) ui.overviewOpen = null;
     document.querySelectorAll("header .tab-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     ["companies", "planner", "vacancies", "contacts", "applications", "pipeline", "followups", "insights"].forEach((k) => {
       $("view-" + k).classList.toggle("hidden", k !== tab);
@@ -1027,6 +1008,7 @@
   }
 
   function openDetail(id) {
+    document.querySelectorAll("#dPane-overview details").forEach(el => { el.open = false; });
     const c = findCompany(id);
     if (!c) return;
     ui.activeCompanyId = id;
@@ -1860,6 +1842,7 @@
       const nxt = cur === "dark" ? "light" : "dark";
       applyTheme(nxt);
       localStorage.setItem(THEME_KEY, nxt);
+      $("btnTheme").textContent = nxt === "dark" ? "Light mode" : "Dark mode";
     });
     $("btnCmd").addEventListener("click", openCmd);
     $("cmdInput").addEventListener("input", (e) => renderCmd(e.target.value));
@@ -1891,6 +1874,11 @@
       syncFilterUI(); switchTab("companies");
     });
 
+    $("btnSelectionMode").addEventListener("click", () => {
+      ui.selectionMode = !(ui.selectionMode || ui.selectedIds.size > 0);
+      if (!ui.selectionMode) ui.selectedIds.clear();
+      renderCompanies();
+    });
     $("btnSelectMobile").addEventListener("click", () => {
       const list = getFilteredCompanies();
       if (list.length && list.every(c => ui.selectedIds.has(c.id))) list.forEach(c => ui.selectedIds.delete(c.id));
@@ -1917,9 +1905,10 @@
     $("searchInput").addEventListener("input", (e) => debouncedCompanySearch(e.target.value));
     $("clearSearch").addEventListener("click", () => { ui.search = ""; $("searchInput").value = ""; renderCompanies(); });
     $("toggleFiltersMobile").addEventListener("click", () => {
-      const open = $("secondaryFilters").classList.toggle("mobile-expanded");
+      const open = $("secondaryFilters").classList.contains("hidden");
+      $("secondaryFilters").classList.toggle("hidden", !open);
+      $("secondaryFilters").classList.toggle("mobile-expanded", open);
       $("toggleFiltersMobile").setAttribute("aria-expanded", String(open));
-      $("toggleFiltersMobile").textContent = open ? "Hide filters" : "Filters";
     });
     $("btnShowArchived").addEventListener("click", () => { ui.showArchived = !ui.showArchived; ui.selectedIds.clear(); renderCompanies(); });
     $("btnDensity").addEventListener("click", () => { ui.compact = !ui.compact; localStorage.setItem(COMPACT_KEY, ui.compact ? "1" : "0"); renderCompanies(); });

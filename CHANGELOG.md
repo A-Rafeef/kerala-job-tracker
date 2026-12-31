@@ -1,3 +1,11 @@
+# v7 — Simple workspace
+
+- Reduced repeated headings, controls, prominent badges and directory clutter.
+- Moved advanced filters/saved views and detail fields into disclosures; overview metrics are opt-in on the Company directory.
+- Simplified desktop table and mobile company rows, with an explicit selection mode for bulk actions and manual outreach still available in Company details.
+- Preserved application pipeline, contacts, vacancies, insights, assistant, calendar export, Google Sheets sync and storage schema.
+- Bumped offline app asset version and added interaction smoke tests using a mocked DOM. Live device/browser visual QA remains pending.
+
 # v6 — Responsive workspace and local assistant
 
 - Redesigned desktop sidebar, mobile bottom navigation, dashboard, forms, cards, dark mode and modal focus handling.

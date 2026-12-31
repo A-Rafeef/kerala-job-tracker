@@ -2,21 +2,21 @@
  * Kerala Job Outreach CRM — Offline Service Worker
  * Caches the complete app shell so the CRM loads instantly offline.
  */
-const CACHE_NAME = "job-crm-shell-v6";
+const CACHE_NAME = "job-crm-shell-v7";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
-  "/styles.css?v=6",
+  "/styles.css?v=7",
   "/manifest.json",
-  "/js/seed.js?v=6",
-  "/js/utils.js?v=6",
-  "/js/matching.js?v=6",
-  "/js/analytics.js?v=6",
-  "/js/db.js?v=6",
-  "/js/sync.js?v=6",
-  "/js/intelligence-ui.js?v=6",
-  "/js/workspace.js?v=6",
-  "/js/app.js?v=6"
+  "/js/seed.js?v=7",
+  "/js/utils.js?v=7",
+  "/js/matching.js?v=7",
+  "/js/analytics.js?v=7",
+  "/js/db.js?v=7",
+  "/js/sync.js?v=7",
+  "/js/intelligence-ui.js?v=7",
+  "/js/workspace.js?v=7",
+  "/js/app.js?v=7"
 ];
 
 self.addEventListener("install", (event) => {

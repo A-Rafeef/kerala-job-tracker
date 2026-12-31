@@ -952,8 +952,74 @@ async function run() {
       assert.ok(html.includes(`data-tab="${tab}"`)); assert.ok(html.includes(`id="view-${tab}"`));
     }
     assert.ok(sw.includes("/js/workspace.js"));
-    assert.ok(html.includes('src="/js/workspace.js?v=6"'));
+    assert.ok(html.includes('src="/js/workspace.js?v=7"'));
     assert.ok(!/<script(?![^>]*src=)[^>]*>/i.test(html));
+  });
+
+  console.log("\n=== 13. Simple Workspace Interaction Smoke Tests ===");
+  function mockAppUI() {
+    const { ctx, win } = createMockEnv();
+    const elements = new Map();
+    function element(id) {
+      if (!elements.has(id)) {
+        const classes = new Set();
+        const attrs = new Map();
+        elements.set(id, { id, textContent: "", innerHTML: "", checked: false, value: "", style: {}, dataset: {},
+          classList: {
+            toggle: (k, on) => { const next = on === undefined ? !classes.has(k) : !!on; next ? classes.add(k) : classes.delete(k); return next; },
+            contains: k => classes.has(k), add: k => classes.add(k), remove: k => classes.delete(k)
+          },
+          setAttribute: (k,v) => attrs.set(k,String(v)), getAttribute: k => attrs.get(k), removeAttribute: k => attrs.delete(k)
+        });
+      }
+      return elements.get(id);
+    }
+    ctx.document = { getElementById: element, querySelectorAll: () => [] };
+    const code = fs.readFileSync(path.join(ROOT,"js/app.js"),"utf8");
+    assert.ok(code.includes("\n  boot();"));
+    vm.runInContext(code.replace("\n  boot();", "\n  window.__testApp = { ui, store, renderCompanies, updateWorkspaceChrome };"),ctx);
+    return { app:win.__testApp, element };
+  }
+  await test("Simple company list renders escaped identities, stage and on-demand bulk selection", () => {
+    const { app, element } = mockAppUI();
+    app.store.companies.push(
+      {id:"C1",sl:1,name:"Example <img src=x>",city:"Kochi",sector:"Retail",stage:"Not Contacted",group:"wa",waStatus:"Official WhatsApp",priority:"Medium"},
+      {id:"C2",sl:2,name:"Second",city:"Kozhikode",sector:"IT",stage:"Message Sent",group:"wa",waSent:true,waStatus:"Mobile (WhatsApp Chance)",priority:"High"}
+    );
+    app.renderCompanies();
+    assert.equal(element("resultCount").textContent,"Showing 2 of 2");
+    const row=element("companyTableBody").innerHTML;
+    const mobile=element("companyCardList").innerHTML;
+    assert.ok(row.includes("Example &lt;img src=x&gt;"));
+    assert.ok(row.includes("stage-select"));
+    assert.ok(mobile.includes("simple-company-row"));
+    assert.ok(mobile.includes("mobile-company-status"));
+    assert.ok(!mobile.includes("quick-act"));
+    assert.ok(!element("view-companies").classList.contains("selection-mode"));
+    assert.ok(element("btnSelectMobile").classList.contains("hidden"));
+    app.ui.selectionMode=true;
+    app.renderCompanies();
+    assert.ok(element("view-companies").classList.contains("selection-mode"));
+    assert.equal(element("btnSelectionMode").textContent,"Done");
+    app.ui.quick="awaiting";
+    app.renderCompanies();
+    assert.equal(element("resultCount").textContent,"Showing 1 of 2");
+    assert.ok(!element("companyCardList").innerHTML.includes("Example"));
+  });
+  await test("Company overview remains collapsed by default; Planner is visible and manual override works", () => {
+    const { app, element } = mockAppUI();
+    app.updateWorkspaceChrome();
+    assert.ok(element("overviewPanel").classList.contains("hidden"));
+    assert.equal(element("btnOverview").getAttribute("aria-expanded"),"false");
+    app.ui.overviewOpen=true;
+    app.updateWorkspaceChrome();
+    assert.ok(!element("overviewPanel").classList.contains("hidden"));
+    app.ui.tab="planner";app.ui.overviewOpen=null;
+    app.updateWorkspaceChrome();
+    assert.ok(!element("overviewPanel").classList.contains("hidden"));
+    app.ui.tab="applications";app.updateWorkspaceChrome();
+    assert.ok(element("btnOverview").classList.contains("hidden"));
+    assert.ok(element("overviewPanel").classList.contains("hidden"));
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed\n`);

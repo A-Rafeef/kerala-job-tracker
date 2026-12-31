@@ -4,6 +4,14 @@ An offline-first, rule-based personal **Job Search & Outreach CRM** (originally 
 
 > See [`docs/SCORING.md`](./docs/SCORING.md) for the exact rule-based matching formula, weights, insufficient-data guard, company recommendation criteria, and analytics metric definitions/denominators.
 
+## Simple workspace (v7)
+
+- Company directory is the default screen, with a compact search toolbar, four quick filters and a single Add Company action. Overview metrics are collapsed by default on Companies and Analytics; open Overview when needed.
+- Secondary filters, import, saved views and compact density controls are under Filters. The Filters count identifies active advanced criteria; Clear filters resets the view.
+- Company rows show essential identity, channel, stage, shortlist and follow-up. Open a company to compose messages, log outreach actions, edit details, or see its apps and contacts. Select enables checkboxes and the bulk action controls; Done clears selection.
+- Mobile uses a clean single-column list and bottom navigation. Desktop uses a simplified responsive table and sidebar. Themes, synchronization, assistant, and all eight sections remain available.
+- No backend or storage schema changes. v7 static assets and offline cache are versioned together.
+
 ## Workspace refresh (v6)
 
 - Responsive desktop sidebar and persistent mobile bottom navigation; all eight sections remain available.
@@ -18,7 +26,7 @@ An offline-first, rule-based personal **Job Search & Outreach CRM** (originally 
 
 - `index.html` — Semantic app shell (`Companies`, `Daily Planner`, `Vacancies`, `HR Contacts`, `Applications`, `Pipeline`, `Follow-Ups`, `Analytics & Log`, Detail Drawer, Modals)
 - `styles.css` — Self-contained light/dark theme stylesheet (zero runtime Tailwind CDN dependency)
-- `sw.js` — Service Worker for offline app shell loading (`job-crm-shell-v6`)
+- `sw.js` — Service Worker for offline app shell loading (`job-crm-shell-v7`)
 - `manifest.json` — Installable PWA metadata
 - `vercel.json` — Security headers (strict CSP, `no-referrer`, `nosniff`, `X-Frame-Options: DENY`, `sw.js` no-cache)
 - `js/seed.js` — 110 verified Kerala Non-IT seed companies (zero fabricated vacancies or contacts)
@@ -42,7 +50,7 @@ Requires Node.js (no `npm install` needed):
 node tests/run-tests.js
 ```
 
-Covers 32 tests across syntax, static security/DOM IDs, Apps Script auth/lockout, `LockService`, `opId` idempotency, formula-injection escaping, auto-merge & conflicts, offline queue & pull protection, error redaction, backup validation & auto-backup restore, XSS/URL/CSV helpers, outreach consistency, vacancy sync & duplicate detection, rule-based matching & insufficient-data guards, company recommendations, daily planner deduplication, and advanced analytics denominators/filters.
+Covers 34 tests across syntax, static security/DOM IDs, Apps Script auth/lockout, `LockService`, `opId` idempotency, formula-injection escaping, auto-merge & conflicts, offline queue & pull protection, error redaction, backup validation & auto-backup restore, XSS/URL/CSV helpers, outreach consistency, vacancy sync & duplicate detection, rule-based matching & insufficient-data guards, company recommendations, daily planner deduplication, and advanced analytics denominators/filters.
 
 ## Security & Sync Setup (Fresh or Upgrade)
 
