@@ -115,6 +115,8 @@
     appStatus: "all",
     appsArchived: false,
     kanbanFilter: "all",
+    pipelineMode: "applications",
+    overviewOpen: null,
     compact: localStorage.getItem(COMPACT_KEY) === "1",
     activeCompanyId: null,
     editingCompanyId: null,
@@ -376,9 +378,10 @@
       if (ui.quick === "batch" && !batchSet.has(c.id)) return false;
       if (ui.quick === "official" && c.waStatus !== "Official WhatsApp") return false;
       if (ui.quick === "hr" && !c.isHrEmail) return false;
+      if (ui.quick === "contacted" && !isContacted(c)) return false;
       if (ui.quick === "awaiting" && !isAwaiting(c)) return false;
       if (ui.quick === "stale" && !isStale(c)) return false;
-      if (ui.quick === "replied" && !(c.waReplied || c.stage === "Replied")) return false;
+      if (ui.quick === "replied" && !(c.waReplied || ["Replied", "Interview / Call", "Offer"].includes(c.stage))) return false;
       if (ui.quick === "due" && !isFollowUpDue(c)) return false;
       if (ui.quick === "verify" && !needsVerify(c)) return false;
       if (q) {
@@ -454,6 +457,7 @@
     $("bulkCount").textContent = `${n} selected`;
     $("bulkArchive").textContent = ui.showArchived ? "Restore" : "Archive";
     $("selectAllBox").checked = visibleList.length > 0 && visibleList.every((c) => ui.selectedIds.has(c.id));
+    $("btnSelectMobile").textContent = $("selectAllBox").checked ? "Clear selection" : "Select all";
   }
 
   function renderCompanies() {
@@ -536,7 +540,7 @@
         <div class="surface list-card">
           <div class="row-between" style="align-items:flex-start;">
             <div class="row flex-1" style="align-items:flex-start;">
-              <button class="star-btn ${c.starred ? "starred" : ""}" data-star="${U.esc(c.id)}">${c.starred ? "★" : "☆"}</button>
+              <div class="stack-sm"><button class="star-btn ${c.starred ? "starred" : ""}" data-star="${U.esc(c.id)}" aria-label="Toggle shortlist">${c.starred ? "★" : "☆"}</button><input type="checkbox" class="row-select" data-id="${U.esc(c.id)}" aria-label="Select ${U.esc(c.name)}" ${ui.selectedIds.has(c.id) ? "checked" : ""}></div>
               <button class="open-detail flex-1" data-id="${U.esc(c.id)}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;">
                 <div class="row-wrap mb-1">
                   <span class="text-xs muted tabular">#${U.esc(c.sl || "—")}</span>
@@ -661,7 +665,54 @@
       : `<div class="surface empty-state span-2">No job applications tracked yet. Click <strong>+ New Application</strong> or open any company.</div>`;
   }
 
+  async function moveApplication(id, status) {
+    const ap = findApp(id);
+    if (!ap || !Object.prototype.hasOwnProperty.call(APP_STATUS_BADGE, status) || status === ap.status) return;
+    const before = Object.assign({}, ap);
+    const next = Object.assign({}, ap, { status });
+    if (status === "Applied" && !next.appliedDate) next.appliedDate = U.todayISO();
+    await saveRecord("applications", next, before);
+    await addLog(ap.companyId, `Application stage: ${ap.status} → ${status}`, "app", ap.contactId, ap.id);
+    renderAll();
+    showToast(`Moved to ${status}`);
+  }
+
+  function renderApplicationKanban() {
+    const statuses = Object.keys(APP_STATUS_BADGE);
+    const apps = activeApps(false);
+    const board = $("kanbanBoard");
+    board.innerHTML = statuses.map((status, i) => {
+      const items = apps.filter(ap => ap.status === status);
+      return `<section class="kanban-col surface-subtle" data-app-drop="${U.esc(status)}">
+        <div class="row-between p-2"><strong class="text-sm">${U.esc(status)}</strong><span class="${APP_STATUS_BADGE[status]}">${items.length}</span></div>
+        <div class="kanban-list">
+          ${items.length ? items.map(ap => {
+            const comp = findCompany(ap.companyId);
+            return `<article class="surface kanban-card stack-sm" draggable="true" data-app-drag="${U.esc(ap.id)}">
+              <strong>${U.esc(ap.jobTitle)}</strong><span class="muted text-xs">${U.esc(comp ? comp.name : "Company unavailable")}</span>
+              ${ap.followUpDate ? `<span class="text-xs muted">Follow-up: ${U.esc(U.fmtShortDate(ap.followUpDate))}</span>` : ""}
+              <div class="row-between"><button class="btn btn-sm edit-app" data-id="${U.esc(ap.id)}">Edit</button>
+              <select class="field text-xs app-pipeline-select" aria-label="Move ${U.esc(ap.jobTitle)}" data-app-id="${U.esc(ap.id)}" style="max-width:130px;">${statuses.map(st => `<option ${st===status?"selected":""}>${U.esc(st)}</option>`).join("")}</select></div>
+            </article>`;
+          }).join("") : '<div class="empty-state">No applications</div>'}
+        </div></section>`;
+    }).join("");
+    board.querySelectorAll("[data-app-drag]").forEach(el => el.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", el.dataset.appDrag)));
+    board.querySelectorAll("[data-app-drop]").forEach(el => {
+      el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("drop-active"); });
+      el.addEventListener("dragleave", () => el.classList.remove("drop-active"));
+      el.addEventListener("drop", e => { e.preventDefault(); el.classList.remove("drop-active"); moveApplication(e.dataTransfer.getData("text/plain"), el.dataset.appDrop); });
+    });
+    board.querySelectorAll(".app-pipeline-select").forEach(el => el.addEventListener("change", () => moveApplication(el.dataset.appId, el.value)));
+  }
+
   function renderKanban() {
+    const isApp = ui.pipelineMode === "applications";
+    $("pipelineApps").classList.toggle("active", isApp);
+    $("pipelineCompanies").classList.toggle("active", !isApp);
+    $("companyPipelineFilters").classList.toggle("hidden", isApp);
+    $("pipelineHint").textContent = isApp ? "Drag cards or change status using the dropdown." : "Drag cards or use the arrows to move outreach.";
+    if (isApp) return renderApplicationKanban();
     const comps = activeCompanies(false).filter((c) => {
       if (ui.kanbanFilter === "wa") return c.group === "wa";
       if (ui.kanbanFilter === "hr") return c.isHrEmail;
@@ -745,6 +796,8 @@
       }
       if (ap.followUpDate && ap.followUpDate <= today) {
         due.push({ kind: "app", ap, c: comp, date: ap.followUpDate, label: `App Follow-up ${U.fmtShortDate(ap.followUpDate)}` });
+      } else if (ap.followUpDate && ap.followUpDate > today) {
+        upcoming.push({ kind: "app", ap, c: comp, date: ap.followUpDate, label: `App follow-up ${U.fmtShortDate(ap.followUpDate)}` });
       }
     });
     due.sort((a, b) => a.date.localeCompare(b.date));
@@ -867,12 +920,51 @@
     $("conflictBannerText").textContent = `${cfs.length} sync conflict${cfs.length === 1 ? "" : "s"}`;
   }
 
+  const PAGE_META = {
+    companies: ["Companies", "Manage prospects, contacts and outreach in one place.", "+ Add company", "btnAddCompany"],
+    planner: ["Today's plan", "Prioritize follow-ups, interviews and suitable opportunities.", "+ Add vacancy", "btnPlannerAddVac"],
+    vacancies: ["Vacancies", "Track real openings and compare your compatibility.", "+ Add vacancy", "btnVacAdd"],
+    contacts: ["HR contacts", "Keep your recruitment connections organized.", "+ Add contact", "btnAddGlobalContact"],
+    applications: ["Applications", "Track every role from saved opportunity to offer.", "+ New application", "btnAddGlobalApp"],
+    pipeline: ["Pipeline", "Move your applications and outreach through their stages.", "+ New application", "btnAddGlobalApp"],
+    followups: ["Follow-ups", "Keep track of replies, reminders and upcoming interviews.", "Export calendar", "btnCalendarExport"],
+    insights: ["Analytics", "Understand your outreach and application performance.", "Open planner", ""]
+  };
+  function closeMenus() {
+    $("toolsMenu").classList.add("hidden");
+    $("btnTools").setAttribute("aria-expanded", "false");
+    $("extraNav").classList.remove("open");
+    $("btnMoreNav").setAttribute("aria-expanded", "false");
+  }
+  function updateWorkspaceChrome() {
+    const meta = PAGE_META[ui.tab] || PAGE_META.companies;
+    $("pageTitle").textContent = meta[0];
+    $("pageSubtitle").textContent = meta[1];
+    $("pageDate").textContent = new Intl.DateTimeFormat("en-IN", { weekday:"long", month:"long", day:"numeric" }).format(new Date());
+    $("btnPageAction").textContent = meta[2];
+    const hasOverview = ["companies", "planner", "insights"].includes(ui.tab);
+    const open = ui.overviewOpen === null ? !window.matchMedia("(max-width:639px)").matches || ui.tab === "planner" : ui.overviewOpen;
+    $("btnOverview").classList.toggle("hidden", !hasOverview);
+    $("overviewPanel").classList.toggle("hidden", !hasOverview || !open);
+    $("btnOverview").textContent = open ? "Hide overview" : "Show overview";
+    $("btnOverview").setAttribute("aria-expanded", String(open));
+    document.querySelectorAll("header .tab-btn[data-tab]").forEach(b => {
+      if (b.dataset.tab === ui.tab) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    $("btnMoreNav").classList.toggle("active", ["contacts","pipeline","followups","insights"].includes(ui.tab));
+  }
   function switchTab(tab) {
+    if (!PAGE_META[tab]) return;
+    const changed = ui.tab !== tab;
     ui.tab = tab;
     document.querySelectorAll("header .tab-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     ["companies", "planner", "vacancies", "contacts", "applications", "pipeline", "followups", "insights"].forEach((k) => {
       $("view-" + k).classList.toggle("hidden", k !== tab);
     });
+    closeMenus();
+    updateWorkspaceChrome();
+    if (changed) window.scrollTo({ top: 0, behavior: "instant" });
     renderAll();
   }
 
@@ -1595,13 +1687,98 @@
     `).join("") || `<div class="empty-state">No matches</div>`;
   }
 
+  function askAssistant(query) {
+    const intent = window.CRMWorkspace.intent(query);
+    const comps = activeCompanies(false);
+    const apps = activeApps(false);
+    const k = A.computeKPIs(comps, apps);
+    const plan = M.buildDailyPlan(comps, activeContacts(false), store.vacancies, apps, store.settings.candidate, store.settings.matchWeights, store.settings);
+    const rows = [];
+    let summary = "", nav = "";
+    if (intent === "today") {
+      summary = `${plan.overdueFollowUps.length} due follow-ups · ${plan.upcomingInterviews.length} upcoming interviews · ${plan.newCompanies.length} outreach recommendations`;
+      rows.push(...plan.newCompanies.map(r => ({ kind:"company", id:r.company.id, title:r.company.name, sub:r.opportunityType })));
+      nav = "planner";
+    } else if (intent === "waiting") {
+      const waiting = comps.filter(c => isAwaiting(c));
+      summary = `${waiting.length} companies are waiting for a reply.`;
+      rows.push(...waiting.map(c => ({kind:"company",id:c.id,title:c.name,sub:c.stage})));
+      nav = "followups";
+    } else if (intent === "followups") {
+      summary = `${plan.overdueFollowUps.length} follow-ups due today or overdue.`;
+      rows.push(...plan.overdueFollowUps.map(f => ({kind:f.kind,id:f.id,title:f.title,sub:U.fmtShortDate(f.dueDate)})));
+      nav = "followups";
+    } else if (intent === "vacancies") {
+      const matches = plan.suitableVacancies.filter(x => x.match.scorable);
+      summary = matches.length ? `${matches.length} matching tracked vacancies. Scores indicate compatibility, not hiring probability.` : "No scored matching vacancies yet. Add verified openings and complete your profile to compare.";
+      rows.push(...matches.map(x => ({kind:"vacancy",id:x.vacancy.id,title:x.vacancy.jobTitle,sub:`${x.match.score}% fit · ${x.vacancy.companyName || ""}`})));
+      nav = "vacancies";
+    } else if (intent === "interviews") {
+      summary = `${plan.upcomingInterviews.length} interviews scheduled in the next 7 days.`;
+      rows.push(...plan.upcomingInterviews.map(x => ({kind:"application",id:x.id,title:x.title,sub:U.fmtTime(x.interviewDate)})));
+      nav = "planner";
+    } else if (intent === "summary") {
+      summary = `${k.contacted} contacted out of ${k.total} companies · ${k.replied} replies · ${k.appCount} applications · ${k.appInterviews} interview/offer.`;
+      nav = "insights";
+    } else {
+      summary = "I can summarize your tracker, show today's plan, waiting replies, overdue follow-ups, matches and interviews. Choose a suggestion above. I do not search external websites or use an AI model.";
+    }
+    $("assistantResult").innerHTML = `<div class="assistant-summary">${U.esc(summary)}</div>
+      <div class="assistant-results">${rows.slice(0,10).map(r => `<button class="btn" data-assistant-kind="${U.esc(r.kind)}" data-assistant-id="${U.esc(r.id)}"><span><strong>${U.esc(r.title)}</strong> <span class="muted text-xs">${U.esc(r.sub || "")}</span></span><span aria-hidden="true">→</span></button>`).join("")}</div>
+      ${nav ? `<button class="btn" data-assistant-tab="${U.esc(nav)}">Open ${U.esc(PAGE_META[nav][0])} →</button>` : ""}`;
+  }
+
+  function openAssistant() {
+    $("assistantCompany").innerHTML = '<option value="">Choose a company</option>' + activeCompanies(false).map(c => `<option value="${U.esc(c.id)}">${U.esc(c.name)}</option>`).join("");
+    $("assistantInput").value = "";
+    $("assistantDraftText").value = "";
+    $("assistantModal").classList.remove("hidden");
+    askAssistant("today");
+    $("assistantInput").focus();
+  }
+
+  function exportCalendar() {
+    const result = window.CRMWorkspace.calendarExport(activeCompanies(false), activeApps(false), U.todayISO());
+    if (!result.count) return showToast("No upcoming calendar events to export");
+    downloadFile(result.text, `job-crm-calendar-${U.todayISO()}.ics`, "text/calendar;charset=utf-8");
+    showToast(`Exported ${result.count} events. Import into your calendar.`);
+  }
+
   function bindEvents() {
+    $("pipelineApps").addEventListener("click", () => { ui.pipelineMode = "applications"; renderKanban(); });
+    $("pipelineCompanies").addEventListener("click", () => { ui.pipelineMode = "companies"; renderKanban(); });
+    $("btnCalendarExport").addEventListener("click", exportCalendar);
+    $("btnAssistant").addEventListener("click", openAssistant);
+    $("assistantAsk").addEventListener("click", () => askAssistant($("assistantInput").value));
+    $("assistantInput").addEventListener("keydown", e => { if (e.key === "Enter") askAssistant(e.target.value); });
+    document.querySelectorAll("[data-assist]").forEach(b => b.addEventListener("click", () => askAssistant(b.dataset.assist)));
+    $("assistantResult").addEventListener("click", e => {
+      const tab = e.target.closest("[data-assistant-tab]");
+      const item = e.target.closest("[data-assistant-kind]");
+      if (!tab && !item) return;
+      $("assistantModal").classList.add("hidden");
+      if (tab) return switchTab(tab.dataset.assistantTab);
+      if (item.dataset.assistantKind === "company") openDetail(item.dataset.assistantId);
+      if (item.dataset.assistantKind === "application") openAppModal(item.dataset.assistantId);
+      if (item.dataset.assistantKind === "vacancy" && intel) intel.openVacancyModal(item.dataset.assistantId);
+    });
+    $("assistantDraft").addEventListener("click", () => {
+      const c = findCompany($("assistantCompany").value);
+      if (!c) return showToast("Choose a company first");
+      $("assistantDraftText").value = buildTemplate(c, $("assistantTemplate").value);
+    });
+    $("assistantCopy").addEventListener("click", () => {
+      const value = $("assistantDraftText").value.trim();
+      if (!value) return showToast("Generate or write a draft first");
+      U.copyText(value, () => showToast("Draft copied"));
+    });
     document.querySelectorAll("header .tab-btn[data-tab]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     document.querySelectorAll("[data-dtab]").forEach((b) => b.addEventListener("click", () => setDrawerTab(b.dataset.dtab)));
     document.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", () => {
       const id = el.dataset.close;
       $(id).classList.add("hidden");
       if (id === "detailModal") ui.activeCompanyId = null;
+      if (id === "appModal") ui.pendingVacancyId = "";
     }));
     $("dClose").addEventListener("click", () => { $("detailModal").classList.add("hidden"); ui.activeCompanyId = null; });
     $("toastUndo").addEventListener("click", async () => {
@@ -1624,6 +1801,60 @@
       if (fn) await fn();
     });
 
+    $("btnTools").addEventListener("click", () => {
+      const open = $("toolsMenu").classList.contains("hidden");
+      closeMenus();
+      $("toolsMenu").classList.toggle("hidden", !open);
+      $("btnTools").setAttribute("aria-expanded", String(open));
+    });
+    $("btnMoreNav").addEventListener("click", () => {
+      const open = !$("extraNav").classList.contains("open");
+      closeMenus();
+      $("extraNav").classList.toggle("open", open);
+      $("btnMoreNav").setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("click", e => {
+      if (!e.target.closest(".tools-wrap") && !e.target.closest(".tabs-bar")) closeMenus();
+    });
+    $("toolsMenu").addEventListener("click", e => { if (e.target.closest("button")) closeMenus(); });
+    $("btnPageAction").addEventListener("click", () => {
+      const action = PAGE_META[ui.tab][3];
+      if (action) $(action).click(); else switchTab("planner");
+    });
+    $("btnOverview").addEventListener("click", () => {
+      ui.overviewOpen = $("overviewPanel").classList.contains("hidden");
+      updateWorkspaceChrome();
+    });
+    window.addEventListener("resize", updateWorkspaceChrome);
+    updateWorkspaceChrome();
+    // Lock the background and keep keyboard focus within the topmost open dialog.
+    const dialogs = [...document.querySelectorAll(".overlay")];
+    const visibleDialog = () => dialogs.filter(d => !d.classList.contains("hidden")).at(-1);
+    let lastDialog = null, returnFocus = null;
+    const focusables = dialog => [...dialog.querySelectorAll("button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex='0']")].filter(e => e.getClientRects().length);
+    const onDialogChange = () => {
+      const dialog = visibleDialog();
+      document.body.classList.toggle("dialog-open", !!dialog);
+      if (dialog && dialog !== lastDialog) {
+        if (!lastDialog) returnFocus = document.activeElement;
+        if (!dialog.contains(document.activeElement)) focusables(dialog)[0]?.focus({preventScroll:true});
+      } else if (!dialog && lastDialog && returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
+      lastDialog = dialog;
+    };
+    const observer = new MutationObserver(onDialogChange);
+    dialogs.forEach(d => observer.observe(d, {attributes:true, attributeFilter:["class"]}));
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Tab") return;
+      const dialog = visibleDialog();
+      if (!dialog) return;
+      const els = focusables(dialog);
+      if (!els.length) return;
+      if (e.shiftKey && (document.activeElement === els[0] || !dialog.contains(document.activeElement))) {
+        e.preventDefault(); els.at(-1).focus();
+      } else if (!e.shiftKey && (document.activeElement === els.at(-1) || !dialog.contains(document.activeElement))) {
+        e.preventDefault(); els[0].focus();
+      }
+    });
     $("btnTheme").addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
       const nxt = cur === "dark" ? "light" : "dark";
@@ -1660,13 +1891,22 @@
       syncFilterUI(); switchTab("companies");
     });
 
+    $("btnSelectMobile").addEventListener("click", () => {
+      const list = getFilteredCompanies();
+      if (list.length && list.every(c => ui.selectedIds.has(c.id))) list.forEach(c => ui.selectedIds.delete(c.id));
+      else list.forEach(c => ui.selectedIds.add(c.id));
+      renderCompanies();
+    });
+    document.querySelectorAll("[data-kpi]").forEach(card => card.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); card.click(); }
+    }));
     // KPI click shortcuts
     document.querySelectorAll("[data-kpi]").forEach((card) => card.addEventListener("click", () => {
       const k = card.dataset.kpi;
       if (k === "followup") { switchTab("followups"); return; }
       if (k === "apps") { switchTab("applications"); return; }
       ui.group = "all"; ui.showArchived = false; ui.stage = "all"; ui.stateFilter = "all"; ui.district = "all"; ui.sector = "all"; ui.priority = "all"; ui.search = ""; ui.quick = "";
-      if (k === "contacted") ui.stage = "Message Sent";
+      if (k === "contacted") ui.quick = "contacted";
       if (k === "awaiting") ui.quick = "awaiting";
       if (k === "replied") ui.quick = "replied";
       syncFilterUI(); switchTab("companies");
@@ -1676,7 +1916,11 @@
     const debouncedCompanySearch = debounce((val) => { ui.search = val; renderCompanies(); }, 120);
     $("searchInput").addEventListener("input", (e) => debouncedCompanySearch(e.target.value));
     $("clearSearch").addEventListener("click", () => { ui.search = ""; $("searchInput").value = ""; renderCompanies(); });
-    $("toggleFiltersMobile").addEventListener("click", () => $("secondaryFilters").classList.toggle("hidden"));
+    $("toggleFiltersMobile").addEventListener("click", () => {
+      const open = $("secondaryFilters").classList.toggle("mobile-expanded");
+      $("toggleFiltersMobile").setAttribute("aria-expanded", String(open));
+      $("toggleFiltersMobile").textContent = open ? "Hide filters" : "Filters";
+    });
     $("btnShowArchived").addEventListener("click", () => { ui.showArchived = !ui.showArchived; ui.selectedIds.clear(); renderCompanies(); });
     $("btnDensity").addEventListener("click", () => { ui.compact = !ui.compact; localStorage.setItem(COMPACT_KEY, ui.compact ? "1" : "0"); renderCompanies(); });
     document.querySelectorAll("[data-group]").forEach((b) => b.addEventListener("click", () => { ui.group = b.dataset.group; syncFilterUI(); renderCompanies(); }));
@@ -1825,6 +2069,7 @@
       if (e.target.classList.contains("row-select")) {
         if (e.target.checked) ui.selectedIds.add(e.target.dataset.id);
         else ui.selectedIds.delete(e.target.dataset.id);
+        document.querySelectorAll(".row-select").forEach(el => { if (el.dataset.id === e.target.dataset.id) el.checked = e.target.checked; });
         updateBulkBar(getFilteredCompanies());
       }
     });
@@ -2210,8 +2455,10 @@
       const inField = ["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement && document.activeElement.tagName) || "");
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openCmd(); return; }
       if (e.key === "Escape") {
-        ["detailModal", "companyModal", "contactModal", "appModal", "vacancyModal", "vacCsvModal", "candidateModal", "csvImportModal", "conflictModal", "syncModal", "profileModal", "confirmModal", "cmdModal"].forEach((m) => $(m).classList.add("hidden"));
+        closeMenus();
+        ["detailModal", "companyModal", "contactModal", "appModal", "vacancyModal", "vacCsvModal", "candidateModal", "csvImportModal", "conflictModal", "syncModal", "profileModal", "confirmModal", "cmdModal", "assistantModal"].forEach((m) => $(m).classList.add("hidden"));
         ui.activeCompanyId = null;
+        ui.pendingVacancyId = "";
         return;
       }
       if (!inField && e.key === "/" && !ui.activeCompanyId) { e.preventDefault(); switchTab("companies"); $("searchInput").focus(); return; }

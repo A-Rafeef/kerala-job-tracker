@@ -4,11 +4,21 @@ An offline-first, rule-based personal **Job Search & Outreach CRM** (originally 
 
 > See [`docs/SCORING.md`](./docs/SCORING.md) for the exact rule-based matching formula, weights, insufficient-data guard, company recommendation criteria, and analytics metric definitions/denominators.
 
+## Workspace refresh (v6)
+
+- Responsive desktop sidebar and persistent mobile bottom navigation; all eight sections remain available.
+- Redesigned dashboard, accessible keyboard controls, dark mode, touch-sized cards and collapsible overview.
+- Application-level pipeline (drag or change status using a dropdown); the original company outreach pipeline is still accessible.
+- Local rule-based job assistant: today's plan, replies, follow-ups, compatibility, interviews, progress and editable company-specific message drafts. It supports common English/Malayalam keywords and suggested queries. It is not an LLM, and it does not send messages or search online.
+- Calendar export: download an .ics file containing future active follow-ups and scheduled interviews. Import it into your calendar manually. Interview times are local floating times with a default 30-minute event duration; no external calendar account is connected.
+- Mobile bulk select, corrected Contacted / Replied filters, visibility of future application follow-ups, and handling of cancelled vacancy conversions.
+- No data schema or Google Apps Script backend change in v6. Existing local records and sync settings remain compatible.
+
 ## Architecture
 
 - `index.html` — Semantic app shell (`Companies`, `Daily Planner`, `Vacancies`, `HR Contacts`, `Applications`, `Pipeline`, `Follow-Ups`, `Analytics & Log`, Detail Drawer, Modals)
 - `styles.css` — Self-contained light/dark theme stylesheet (zero runtime Tailwind CDN dependency)
-- `sw.js` — Service Worker for offline app shell loading (`job-crm-shell-v5`)
+- `sw.js` — Service Worker for offline app shell loading (`job-crm-shell-v6`)
 - `manifest.json` — Installable PWA metadata
 - `vercel.json` — Security headers (strict CSP, `no-referrer`, `nosniff`, `X-Frame-Options: DENY`, `sw.js` no-cache)
 - `js/seed.js` — 110 verified Kerala Non-IT seed companies (zero fabricated vacancies or contacts)
@@ -18,6 +28,7 @@ An offline-first, rule-based personal **Job Search & Outreach CRM** (originally 
 - `js/db.js` — IndexedDB persistence (`kerala_job_crm_v3`, schema v2 adding `vacancies` store) with `localStorage` fallback, legacy migration, and automatic `pre-migration`/`pre-import`/`pre-reset` snapshots
 - `js/sync.js` — Record-level versioned sync engine (`companies`, `contacts`, `applications`, `vacancies`, `logs`, `settings`), persistent offline queue, exponential backoff, idempotent `opId`, pull protection, conflict resolution, and sanitized `lastError`
 - `js/intelligence-ui.js` — UI controller for Vacancy Tracker, Vacancy CSV Import/Export, Candidate Profile & Match Weights, Daily Planner, Smart Company Recommendations, Saved Views, and Advanced Analytics
+- `js/workspace.js` — Local assistant intent routing and safe calendar export
 - `js/app.js` — Core CRM controller (Companies, Contacts, Applications, Pipeline, Follow-Ups, explicit WA/Email sent confirmation, Undo history logging, debounced search, rAF render coalescing, enhanced `⌘K` search)
 - `Code.gs` — Hardened Google Apps Script API v2 backend (now includes `CRM_Vacancies`, formula-safe `Vacancies` mirror tab, and sanitized `candidate`/`matchWeights`/`savedViews`/`locations` settings)
 - `docs/SCORING.md` — Transparent documentation of all scoring rules and analytics formulas
@@ -31,7 +42,7 @@ Requires Node.js (no `npm install` needed):
 node tests/run-tests.js
 ```
 
-Covers 29 tests across syntax, static security/DOM IDs, Apps Script auth/lockout, `LockService`, `opId` idempotency, formula-injection escaping, auto-merge & conflicts, offline queue & pull protection, error redaction, backup validation & auto-backup restore, XSS/URL/CSV helpers, outreach consistency, vacancy sync & duplicate detection, rule-based matching & insufficient-data guards, company recommendations, daily planner deduplication, and advanced analytics denominators/filters.
+Covers 32 tests across syntax, static security/DOM IDs, Apps Script auth/lockout, `LockService`, `opId` idempotency, formula-injection escaping, auto-merge & conflicts, offline queue & pull protection, error redaction, backup validation & auto-backup restore, XSS/URL/CSV helpers, outreach consistency, vacancy sync & duplicate detection, rule-based matching & insufficient-data guards, company recommendations, daily planner deduplication, and advanced analytics denominators/filters.
 
 ## Security & Sync Setup (Fresh or Upgrade)
 
@@ -62,13 +73,21 @@ Covers 29 tests across syntax, static security/DOM IDs, Apps Script auth/lockout
 - Destructive resets require typing `RESET`, offer **Download Backup First**, save a `pre-reset` auto-backup, and preserve sender profile, candidate profile, and templates.
 - No fabricated vacancies or contacts are bundled — only the 110 verified real companies from the original Google Sheet.
 
+## Updating an existing installation
+
+1. Export a JSON backup from Sync before updating.
+2. Update the repository files. Vercel can redeploy without a build command.
+3. Reload the same deployment URL; versioned static assets prevent an old Service Worker from serving a mismatched new shell. If using an installed PWA, close and reopen it after the update.
+4. Confirm the company count, existing records and sync status. Do not clear site data (it may contain unsynchronized changes).
+5. Check mobile navigation (More), desktop navigation, filters, an application pipeline edit, assistant drafting, calendar export, and light/dark themes.
+
 ## Vercel Deployment
 
 Vercel auto-deploys from `main`. No build step is required (Framework Preset: **Other**).
 
 ## Known Limitations
 
-- **Live browser E2E not run from this VM:** Automated tests execute `Code.gs` and frontend modules in a sandboxed Node runtime with mocked Apps Script APIs. Live browser E2E against a deployed Apps Script Web App URL and physical mobile PWA installation still require manual testing after deployment.
+- **Live browser E2E not run from this VM:** Automated tests execute `Code.gs` and frontend modules in a sandboxed Node runtime with mocked Apps Script APIs. The v6 responsive layout has been statically checked, but browser rendering and interaction testing could not run because the local browser executable was unavailable and the remote browser could not reach the local preview. Live Apps Script synchronization, physical mobile PWA installation and calendar import still require manual testing after deployment.
 - **No automatic job-board scraping:** Vacancies are added manually or via CSV import to remain zero-cost, legal, and free of fabricated listings.
 - **Compatibility ≠ Hiring Probability:** Match scores are explainable rule-based indicators, not ML hiring predictions.
 - **Rate limiting is best-effort:** Apps Script `CacheService` is ephemeral per deployment.

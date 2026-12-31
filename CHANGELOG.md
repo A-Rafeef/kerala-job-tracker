@@ -1,3 +1,13 @@
+# v6 — Responsive workspace and local assistant
+
+- Redesigned desktop sidebar, mobile bottom navigation, dashboard, forms, cards, dark mode and modal focus handling.
+- Added application-level pipeline with stage updates and logged history; retained company outreach pipeline.
+- Added local rules-based assistant and editable outreach drafts (no external AI or automatic sending).
+- Added safe calendar file export with upcoming follow-ups and interviews; default 30-minute local interview events.
+- Fixed future application follow-ups, Contacted/Replied KPI filter mismatch, cancelled vacancy conversion, and mobile bulk selection.
+- Versioned and precached UI assets to avoid mixed-generation Service Worker files.
+- No backend or storage schema migration required; 32 automated tests pass. Browser device-rendering and live integrations have not been verified in the current environment.
+
 # Changelog
 
 All notable changes to the Job Outreach & Opportunity CRM are documented in this file.

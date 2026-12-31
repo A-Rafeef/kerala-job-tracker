@@ -2,16 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#176b5b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Job CRM" />
   <title>Job Outreach &amp; Opportunity CRM</title>
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=6" />
 </head>
 <body>
+  <a class="skip-link" href="#mainContent">Skip to content</a>
   <div class="app-shell">
     <!-- Top Header -->
     <header class="top-header">
@@ -23,57 +24,54 @@
             </div>
             <div style="min-width:0;">
               <div class="row-wrap">
-                <h1 class="brand-title">Job Outreach CRM</h1>
+                <div class="brand-title">Job CRM<span class="brand-mark">.</span></div>
                 <span id="headerBadge" class="badge tabular">110 companies</span>
                 <button id="syncStatusPill" class="badge" title="Sync status & settings" style="cursor:pointer;">
                   <span id="syncDot" class="dot dot-sm" style="background: var(--muted-foreground);"></span>
                   <span id="syncText">Local only</span>
                 </button>
               </div>
-              <p class="brand-sub">Companies, vacancies, smart matching, applications &amp; analytics across India &amp; Remote — offline-first</p>
+              <p class="brand-sub">Your job search workspace</p>
             </div>
           </div>
 
           <div class="header-actions">
-            <button id="btnCmd" class="btn hide-mobile" title="Quick jump (Ctrl+K)">
-              <span>Search</span><span class="kbd">⌘K</span>
-            </button>
-            <button id="btnTheme" class="btn" title="Toggle light/dark theme">◐</button>
-            <button id="btnCandidateProfile" class="btn" title="Candidate profile & match weights">Profile</button>
-            <button id="btnProfile" class="btn hide-mobile" title="Sender profile & templates">Templates</button>
-            <button id="btnImportCsv" class="btn hide-mobile" title="Bulk import companies from CSV">Import CSV</button>
-            <button id="btnAddCompany" class="btn">+ Company</button>
-            <button id="btnSync" class="btn btn-primary">Sync</button>
+            <button id="btnCmd" class="btn toolbar-search" title="Global search (Ctrl+K)" aria-label="Global search"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><span class="search-label">Search anything</span><span class="kbd">Ctrl K</span></button>
+            <button id="btnAssistant" class="btn assistant-trigger" aria-label="Job search assistant"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg><span>Assistant</span></button>
+            <button id="btnTheme" class="btn toolbar-icon" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">◐</button>
+            <button id="btnAddCompany" class="btn btn-primary header-add">+ Company</button>
+            <button id="btnSync" class="btn">Sync</button>
+            <div class="tools-wrap">
+              <button id="btnTools" class="btn toolbar-icon" aria-label="Workspace settings" aria-expanded="false" aria-controls="toolsMenu"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button>
+              <div id="toolsMenu" class="tools-menu hidden">
+                <button id="btnCandidateProfile" class="btn">Candidate profile</button>
+                <button id="btnProfile" class="btn">Sender &amp; templates</button>
+                <button id="btnImportCsv" class="btn">Import companies</button>
+                <button id="btnCalendarExport" class="btn">Export calendar (.ics)</button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Tabs -->
         <nav class="tabs-bar" aria-label="Main sections">
-          <button class="tab-btn active" data-tab="companies">
-            Companies <span id="tabCountCompanies" class="badge tabular">110</span>
-          </button>
-          <button class="tab-btn" data-tab="planner">
-            Daily Planner <span id="tabCountPlanner" class="badge tabular">0</span>
-          </button>
-          <button class="tab-btn" data-tab="vacancies">
-            Vacancies <span id="tabCountVacancies" class="badge tabular">0</span>
-          </button>
-          <button class="tab-btn" data-tab="contacts">
-            HR Contacts <span id="tabCountContacts" class="badge tabular">0</span>
-          </button>
-          <button class="tab-btn" data-tab="applications">
-            Applications <span id="tabCountApps" class="badge tabular">0</span>
-          </button>
-          <button class="tab-btn" data-tab="pipeline">Pipeline</button>
-          <button class="tab-btn" data-tab="followups">
-            Follow-Ups <span id="tabCountFollowups" class="badge tabular">0</span>
-          </button>
-          <button class="tab-btn" data-tab="insights">Analytics &amp; Log</button>
+          <div class="nav-primary">
+            <button class="tab-btn active" data-tab="companies"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V3h8v4M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg><span class="nav-label">Companies</span><span id="tabCountCompanies" class="badge tabular">110</span></button>
+            <button class="tab-btn" data-tab="planner"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-11 5 2 2 4-4"/></svg><span class="nav-label">Planner</span><span id="tabCountPlanner" class="badge tabular">0</span></button>
+            <button class="tab-btn" data-tab="vacancies"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 13h18m-11 0v2h4v-2"/></svg><span class="nav-label">Vacancies</span><span id="tabCountVacancies" class="badge tabular">0</span></button>
+            <button class="tab-btn" data-tab="applications"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7zM15 3v5h4M10 12h6m-6 4h6"/></svg><span class="nav-label">Applications</span><span id="tabCountApps" class="badge tabular">0</span></button>
+            <button id="btnMoreNav" class="tab-btn more-nav" aria-expanded="false" aria-controls="extraNav"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span class="nav-label">More</span></button>
+          </div>
+          <div id="extraNav" class="nav-secondary">
+            <button class="tab-btn" data-tab="contacts"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></svg><span class="nav-label">HR Contacts</span><span id="tabCountContacts" class="badge tabular">0</span></button>
+            <button class="tab-btn" data-tab="pipeline"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="12" rx="1"/><rect x="17" y="4" width="4" height="9" rx="1"/></svg><span class="nav-label">Pipeline</span></button>
+            <button class="tab-btn" data-tab="followups"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="nav-label">Follow-ups</span><span id="tabCountFollowups" class="badge tabular">0</span></button>
+            <button class="tab-btn" data-tab="insights"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-4m5 4V8m5 8V5"/></svg><span class="nav-label">Analytics</span></button>
+          </div>
         </nav>
       </div>
     </header>
 
-    <main class="container">
+    <main id="mainContent" class="container" tabindex="-1">
       <!-- Offline / Conflict Banners -->
       <div id="conflictBanner" class="hidden banner surface" style="border-color: color-mix(in srgb, var(--error) 45%, var(--border)); background: color-mix(in srgb, var(--error) 10%, var(--card));">
         <div class="row-wrap">
@@ -83,6 +81,18 @@
         <button id="btnOpenConflicts" class="btn btn-danger btn-sm">Resolve Conflicts</button>
       </div>
 
+      <div class="page-heading">
+        <div class="page-heading-copy">
+          <p id="pageDate" class="page-date"></p>
+          <h1 id="pageTitle">Companies</h1>
+          <p id="pageSubtitle">Manage prospects, contacts and job outreach in one place.</p>
+        </div>
+        <div class="page-actions">
+          <button id="btnOverview" class="btn" aria-expanded="true" aria-controls="overviewPanel">Hide overview</button>
+          <button id="btnPageAction" class="btn btn-primary">+ Add company</button>
+        </div>
+      </div>
+      <div id="overviewPanel" class="overview-panel">
       <!-- Daily Goal Strip -->
       <section class="surface daily-strip">
         <div class="row flex-1">
@@ -114,32 +124,32 @@
 
       <!-- KPI Strip -->
       <section class="kpi-grid">
-        <div class="surface kpi-card" data-kpi="all">
+        <div class="surface kpi-card" tabindex="0" role="button" data-kpi="all">
           <div class="row-between text-xs muted"><span>Companies</span><span>Active</span></div>
           <div id="kpiTotal" class="kpi-val tabular">110</div>
           <div id="kpiTotalSub" class="text-xs muted mt-1 tabular">69 WA · 41 No WA</div>
         </div>
-        <div class="surface kpi-card" data-kpi="contacted">
+        <div class="surface kpi-card" tabindex="0" role="button" data-kpi="contacted">
           <div class="row-between text-xs muted"><span>Contacted</span><span class="dot" style="background:var(--primary);"></span></div>
           <div id="kpiContacted" class="kpi-val tabular">0</div>
           <div id="kpiContactedSub" class="text-xs muted mt-1 tabular">0% of active</div>
         </div>
-        <div class="surface kpi-card" data-kpi="awaiting">
+        <div class="surface kpi-card" tabindex="0" role="button" data-kpi="awaiting">
           <div class="row-between text-xs muted"><span>Waiting Reply</span><span class="dot" style="background:var(--success);"></span></div>
           <div id="kpiAwaiting" class="kpi-val tabular">0</div>
           <div id="kpiAwaitingSub" class="text-xs muted mt-1 tabular">0 stale (3+ days)</div>
         </div>
-        <div class="surface kpi-card" data-kpi="replied">
+        <div class="surface kpi-card" tabindex="0" role="button" data-kpi="replied">
           <div class="row-between text-xs muted"><span>Replied</span><span class="dot" style="background:var(--link);"></span></div>
           <div id="kpiReplied" class="kpi-val tabular">0</div>
           <div id="kpiRepliedSub" class="text-xs muted mt-1 tabular">0% reply rate</div>
         </div>
-        <div class="surface kpi-card" data-kpi="apps">
+        <div class="surface kpi-card" tabindex="0" role="button" data-kpi="apps">
           <div class="row-between text-xs muted"><span>Applications</span><span class="dot" style="background:var(--accent-2);"></span></div>
           <div id="kpiApps" class="kpi-val tabular">0</div>
           <div id="kpiAppsSub" class="text-xs muted mt-1 tabular">0 interviews</div>
         </div>
-        <div class="surface kpi-card" data-kpi="followup">
+        <div class="surface kpi-card" tabindex="0" role="button" data-kpi="followup">
           <div class="row-between text-xs muted"><span>Follow-Ups Due</span><span id="kpiFollowupDot" class="dot" style="background:var(--warning);"></span></div>
           <div id="kpiFollowup" class="kpi-val tabular">0</div>
           <div id="kpiFollowupSub" class="text-xs muted mt-1 tabular">Today or overdue</div>
@@ -156,13 +166,16 @@
         <div id="funnelLegend" class="row-wrap text-xs muted mt-2"></div>
       </section>
 
+      </div>
+
       <!-- TAB 1: COMPANIES -->
       <section id="view-companies" class="stack">
+        <div class="section-heading"><h2>Company directory</h2><span class="muted">Select a company to view its outreach history.</span></div>
         <div class="surface p-3 stack">
           <div class="row-wrap">
             <div class="search-wrap">
               <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input id="searchInput" type="text" class="field" placeholder="Search company, city, state, country, sector, phone, email, notes... (/)" />
+              <input id="searchInput" type="text" class="field" placeholder="Search companies, locations, contacts…" aria-label="Search companies" />
               <button id="clearSearch" class="search-clear hidden" aria-label="Clear search">✕</button>
             </div>
             <div class="row-wrap">
@@ -172,8 +185,9 @@
               <button id="btnShowArchived" class="chip" title="View archived companies">Archived</button>
             </div>
             <button id="btnDensity" class="btn hide-mobile">Compact: Off</button>
+            <button id="btnSelectMobile" class="btn show-mobile">Select all</button>
             <button id="btnImportCsvMobile" class="btn show-mobile">Import CSV</button>
-            <button id="toggleFiltersMobile" class="btn show-mobile">Filters</button>
+            <button id="toggleFiltersMobile" class="btn show-mobile" aria-expanded="false" aria-controls="secondaryFilters">Filters</button>
           </div>
 
           <div id="secondaryFilters" class="stack divider-top">
@@ -202,6 +216,7 @@
                 <button class="chip" data-quick="batch">Today's Batch</button>
                 <button class="chip" data-quick="official">Official WA</button>
                 <button class="chip" data-quick="hr">Has HR Email</button>
+                <button class="chip" data-quick="contacted">Contacted</button>
                 <button class="chip" data-quick="awaiting">Awaiting Reply</button>
                 <button class="chip" data-quick="stale">Stale 3+d</button>
                 <button class="chip" data-quick="replied">Replied</button>
@@ -272,8 +287,7 @@
       <section id="view-planner" class="hidden stack">
         <div class="surface p-3 row-between" style="flex-wrap:wrap; gap:10px;">
           <div>
-            <h2 class="text-base fw-600" style="margin:0;">Daily Job Search Planner</h2>
-            <p class="text-xs muted" style="margin:2px 0 0;">Deduplicated action queue combining overdue follow-ups, upcoming interviews, high-match vacancies, and smart outreach recommendations.</p>
+            <strong class="text-sm">Planning preferences</strong>
           </div>
           <div class="row-wrap">
             <button id="btnPlannerOpenProfile" class="btn btn-sm">Configure Profile &amp; Weights</button>
@@ -439,8 +453,8 @@
       <!-- TAB 4: PIPELINE KANBAN -->
       <section id="view-pipeline" class="hidden stack">
         <div class="row-between text-xs muted">
-          <span>Drag cards between columns on desktop, or tap ← / → on cards on mobile.</span>
-          <div class="row-wrap">
+          <div class="row-wrap"><div class="segmented"><button id="pipelineApps" class="active">Applications</button><button id="pipelineCompanies">Company outreach</button></div><span id="pipelineHint">Move applications between stages or open a card to edit.</span></div>
+          <div id="companyPipelineFilters" class="row-wrap hidden">
             <button id="kanbanFilterAll" class="chip active">All Active</button>
             <button id="kanbanFilterWA" class="chip">WA Chance</button>
             <button id="kanbanFilterHR" class="chip">HR Email</button>
@@ -1370,18 +1384,41 @@
   </div>
 
   <!-- Toast with Undo -->
+  <div id="assistantModal" class="overlay center hidden" role="dialog" aria-modal="true" aria-labelledby="assistantTitle">
+    <div class="backdrop" data-close="assistantModal"></div>
+    <section class="modal modal-lg assistant-modal">
+      <div class="modal-head"><div><h2 id="assistantTitle" class="text-lg fw-700" style="margin:0;">Job search assistant</h2><div class="text-xs muted">Local, rule-based · No API or account required</div></div><button class="btn" data-close="assistantModal" aria-label="Close assistant">✕</button></div>
+      <div class="modal-body">
+        <div class="row-wrap assistant-prompts">
+          <button class="chip" data-assist="today">Today's plan</button><button class="chip" data-assist="waiting">Waiting for reply</button><button class="chip" data-assist="followups">Overdue follow-ups</button><button class="chip" data-assist="vacancies">Best matches</button><button class="chip" data-assist="interviews">Interviews</button><button class="chip" data-assist="summary">My progress</button>
+        </div>
+        <div class="row"><input id="assistantInput" class="field" placeholder="Ask about your tracker…" aria-label="Ask the local assistant"><button id="assistantAsk" class="btn btn-primary">Ask</button></div>
+        <div id="assistantResult" class="stack" role="status" aria-live="polite"></div>
+        <div class="surface-subtle p-3 stack">
+          <h3 class="text-sm fw-700" style="margin:0;">Prepare an outreach draft</h3>
+          <label class="field-label" for="assistantCompany">Company</label><select id="assistantCompany" class="field"></select>
+          <label class="field-label" for="assistantTemplate">Template</label><select id="assistantTemplate" class="field"><option value="apply">Job enquiry</option><option value="askHr">Ask for HR contact</option><option value="followup">Follow-up</option><option value="malayalam">Malayalam (transliterated)</option></select>
+          <button id="assistantDraft" class="btn">Generate editable draft</button>
+          <textarea id="assistantDraftText" class="field" rows="5" aria-label="Outreach draft" placeholder="Your draft will appear here."></textarea>
+          <button id="assistantCopy" class="btn btn-primary">Copy draft</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite">
     <span id="toastMsg"></span>
     <button id="toastUndo" class="btn-link hidden fw-600">Undo</button>
   </div>
 
-  <script src="/js/seed.js"></script>
-  <script src="/js/utils.js"></script>
-  <script src="/js/matching.js"></script>
-  <script src="/js/analytics.js"></script>
-  <script src="/js/db.js"></script>
-  <script src="/js/sync.js"></script>
-  <script src="/js/intelligence-ui.js"></script>
-  <script src="/js/app.js"></script>
+  <script src="/js/seed.js?v=6"></script>
+  <script src="/js/utils.js?v=6"></script>
+  <script src="/js/matching.js?v=6"></script>
+  <script src="/js/analytics.js?v=6"></script>
+  <script src="/js/db.js?v=6"></script>
+  <script src="/js/sync.js?v=6"></script>
+  <script src="/js/intelligence-ui.js?v=6"></script>
+  <script src="/js/workspace.js?v=6"></script>
+  <script src="/js/app.js?v=6"></script>
 </body>
 </html>

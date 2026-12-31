@@ -66,6 +66,7 @@ function createMockEnv(opts = {}) {
     fetch: windowObj.fetch,
     AbortController,
     URL,
+    TextEncoder,
     Date,
     Math,
     JSON,
@@ -87,7 +88,7 @@ function createMockEnv(opts = {}) {
     clearTimeout
   });
 
-  for (const rel of ["js/seed.js", "js/utils.js", "js/matching.js", "js/analytics.js", "js/db.js", "js/sync.js"]) {
+  for (const rel of ["js/seed.js", "js/utils.js", "js/matching.js", "js/analytics.js", "js/db.js", "js/sync.js", "js/workspace.js"]) {
     const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
     vm.runInContext(code, ctx, { filename: rel });
   }
@@ -908,6 +909,51 @@ async function run() {
     const ka = A.computeAdvancedAnalytics({ companies, applications, vacancies: [] }, { location: "Karnataka" }, "2026-12-30");
     assert.strictEqual(ka.totalApplications, 1);
     assert.strictEqual(ka.offerConversionRate.value, 100);
+  });
+
+  console.log("\n=== 12. Workspace UI & Offline Assistant ===");
+  await test("Assistant routes supported English and Malayalam questions and rejects unsupported requests", () => {
+    const { win } = createMockEnv();
+    const W = win.CRMWorkspace;
+    assert.equal(W.intent("ഇന്ന് ആരെ contact ചെയ്യണം?"), "today");
+    assert.equal(W.intent("Which companies have not replied?"), "waiting");
+    assert.equal(W.intent("Show overdue follow-ups"), "followups");
+    assert.equal(W.intent("Best job matches"), "vacancies");
+    assert.equal(W.intent("Next interview"), "interviews");
+    assert.equal(W.intent("My progress"), "summary");
+    assert.equal(W.intent("Tell me the weather"), "");
+  });
+  await test("Calendar export creates safe upcoming events, excludes closed/past/archived and deduplicates", () => {
+    const { win } = createMockEnv();
+    const companies = [
+      {id:"C1", name:"Example, Co; Ltd\nATTENDEE:bad", stage:"Message Sent", followUpDate:"2026-12-31"},
+      {id:"C2", name:"Closed", stage:"Rejected / Closed", followUpDate:"2027-01-01"},
+      {id:"C3", name:"Archived", archived:true, followUpDate:"2027-01-01"}
+    ];
+    const a = {id:"A1", companyId:"C1", jobTitle:"Analyst", status:"Interview", followUpDate:"2027-01-01", interviewDate:"2027-01-02T10:30"};
+    const r = win.CRMWorkspace.calendarExport(companies, [a,a,{...a,id:"A2",status:"Rejected"},{...a,id:"A3",followUpDate:"2026-12-01",interviewDate:"2026-12-01T10:30"}], "2026-12-30", new Date("2026-12-30T00:00:00Z"));
+    const unfolded = r.text.replace(/\r\n /g, "");
+    assert.equal(r.count,3);
+    assert.ok(unfolded.includes("DTSTART;VALUE=DATE:20261231"));
+    assert.ok(unfolded.includes("DTEND;VALUE=DATE:20270101"));
+    assert.ok(unfolded.includes("DTSTART:20270102T103000"));
+    assert.ok(unfolded.includes("DURATION:PT30M"));
+    assert.ok(!unfolded.includes("\r\nATTENDEE:bad"));
+    assert.ok(!unfolded.includes("Closed"));
+    assert.ok(!unfolded.includes("Archived"));
+    assert.equal((unfolded.match(/BEGIN:VEVENT/g)||[]).length,3);
+  });
+  await test("Navigation has unique IDs, all 8 sections, offline helper precached and no inline script", () => {
+    const html = fs.readFileSync(path.join(ROOT,"index.html"),"utf8");
+    const sw = fs.readFileSync(path.join(ROOT,"sw.js"),"utf8");
+    const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+    assert.equal(new Set(ids).size,ids.length);
+    for(const tab of ["companies","planner","vacancies","contacts","applications","pipeline","followups","insights"]) {
+      assert.ok(html.includes(`data-tab="${tab}"`)); assert.ok(html.includes(`id="view-${tab}"`));
+    }
+    assert.ok(sw.includes("/js/workspace.js"));
+    assert.ok(html.includes('src="/js/workspace.js?v=6"'));
+    assert.ok(!/<script(?![^>]*src=)[^>]*>/i.test(html));
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed\n`);
